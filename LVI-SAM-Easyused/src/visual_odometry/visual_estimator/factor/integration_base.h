@@ -152,6 +152,8 @@ class IntegrationBase
         result_linearized_ba = linearized_ba;
         result_linearized_bg = linearized_bg;         
 
+        // 计算Jacobian和Covariance，即预计分值对各个状态变量的偏导数
+        // 每个状态量产生的误差，会对预计分过程造成多大影响
         if(update_jacobian)
         {
             Vector3d w_x = 0.5 * (_gyr_0 + _gyr_1) - linearized_bg;

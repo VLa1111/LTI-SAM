@@ -1,0 +1,96 @@
+void FeatureTracker::readImage(const cv::Mat &_img, double _cur_time)
+{
+    cv::Mat img;
+    TicToc t_r;
+    cur_time = _cur_time;
+
+    if (EQUALIZE) // CLAHE开关
+    {
+        cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE(3.0, cv::Size(8, 8));
+        TicToc t_c;
+        clahe->apply(_img, img);
+        ROS_DEBUG("CLAHE costs: %fms", t_c.toc());
+    }
+    else
+        img = _img;
+
+    if (forw_img.empty())
+    {
+        prev_img = cur_img = forw_img = img;
+    }
+    else
+    {
+        forw_img = img;
+    }
+
+    forw_pts.clear();
+
+    if (cur_pts.size() > 0) // 若上一时刻有特征点，则开始光流跟踪
+    {
+        TicToc t_o;
+        vector<uchar> status;
+        vector<float> err;
+        cv::calcOpticalFlowPyrLK(cur_img, forw_img, cur_pts, forw_pts, status, err, cv::Size(21, 21), 3); // 在当前帧进行光流跟踪
+        // 输入： 前一帧图像、当前帧图像、前一帧特征点、当前帧特征点、跟踪状态、误差
+
+        for (int i = 0; i < int(forw_pts.size()); i++)
+            if (status[i] && !inBorder(forw_pts[i]))
+                status[i] = 0;
+        
+        // 根据跟踪状态向量status，删除跟踪失败的特征点
+        reduceVector(prev_pts, status);
+        reduceVector(cur_pts, status);
+        reduceVector(forw_pts, status);
+        reduceVector(ids, status);
+        reduceVector(cur_un_pts, status);
+        reduceVector(track_cnt, status);
+        ROS_DEBUG("temporal optical flow costs: %fms", t_o.toc());
+    }
+
+    for (auto &n : track_cnt)
+        n++;
+
+    if (PUB_THIS_FRAME)
+    {
+        // 根据2D特征匹配关系计算基本矩阵（对极几何），并利用ransac去除外点
+        rejectWithF();
+        ROS_DEBUG("set mask begins");
+        TicToc t_m;
+        // 将已有特征点的区域灰度值置0，该区域不需要再检测新的特征点：提供给特征检测函数用
+        setMask();
+        ROS_DEBUG("set mask costs %fms", t_m.toc());
+
+        ROS_DEBUG("detect feature begins");
+        TicToc t_t;
+        // 如果跟踪到的点少于设定值，则在最新帧提取新的特征点，保证跟踪质量
+        int n_max_cnt = MAX_CNT - static_cast<int>(forw_pts.size());
+        if (n_max_cnt > 0)
+        {
+            if(mask.empty())
+                cout << "mask is empty " << endl;
+            if (mask.type() != CV_8UC1)
+                cout << "mask type wrong " << endl;
+            if (mask.size() != forw_img.size())
+                cout << "wrong size " << endl;
+            // 根据指定数量，指定的掩膜区域提取新特征点，已有特征点的区域不需要再提取了，保证特征点的分布均匀
+            cv::goodFeaturesToTrack(forw_img, n_pts, MAX_CNT - forw_pts.size(), 0.01, MIN_DIST, mask);
+        }
+        else
+            n_pts.clear();
+        ROS_DEBUG("detect feature costs: %fms", t_t.toc());
+
+        ROS_DEBUG("add feature begins");
+        TicToc t_a;
+        // 将新提取的特征点添加到当前帧特征点列表中
+        addPoints();
+        ROS_DEBUG("selectFeature costs: %fms", t_a.toc());
+    }
+    prev_img = cur_img;
+    prev_pts = cur_pts;
+    prev_un_pts = cur_un_pts;
+    cur_img = forw_img;
+    cur_pts = forw_pts;
+    // 根据相机模型去除视觉特征畸变，并计算特征运动速度（不矫正整个图像，只矫正提取了特征的）
+    undistortedPoints();
+    prev_time = cur_time;
+}

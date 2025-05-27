@@ -1,5 +1,4 @@
 #include "feature_tracker.h"
-
 #define SHOW_UNDISTORTION 0
 
 
@@ -29,7 +28,17 @@ bool first_image_flag = true;
 double last_image_time = 0;
 bool init_pub = 0;
 
+void imuCallback(const sensor_msgs::Imu::ConstPtr &msg)
+{
+    // processIMUData(msg);
 
+    const float imu_lowpass_alpha = 0.5;
+    float new_yaw = msg->angular_velocity.z;
+    float new_pitch = msg->angular_velocity.y;
+    // mono camera
+    trackerData[0].yaw_rate = imu_lowpass_alpha * trackerData[0].yaw_rate + (1 - imu_lowpass_alpha) * new_yaw;
+    trackerData[0].pitch_rate = imu_lowpass_alpha * trackerData[0].pitch_rate + (1 - imu_lowpass_alpha) * new_pitch;
+}
 
 void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
 {
@@ -93,7 +102,8 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
     {
         ROS_DEBUG("processing camera %d", i);
         if (i != 1 || !STEREO_TRACK)
-            trackerData[i].readImage(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time);
+            // trackerData[i].readImage(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time); // readimage是VIO前段核心(接入Sober_v3)
+            trackerData[i].readImage_thermal_v2(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time);
         else
         {
             if (EQUALIZE)
@@ -123,7 +133,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
    if (PUB_THIS_FRAME)
    {
         pub_count++;
-        sensor_msgs::PointCloudPtr feature_points(new sensor_msgs::PointCloud);
+        sensor_msgs::PointCloudPtr feature_points(new sensor_msgs::PointCloud); // 视觉特征容器，存储前端跟踪的信息（归一化平面坐标、5通道、与LiDAR关联的depth）
         sensor_msgs::ChannelFloat32 id_of_point;
         sensor_msgs::ChannelFloat32 u_of_point;
         sensor_msgs::ChannelFloat32 v_of_point;
@@ -173,7 +183,9 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         *depth_cloud_temp = *depthCloud;
         mtx_lidar.unlock();
 
-        sensor_msgs::ChannelFloat32 depth_of_points = depthRegister->get_depth(img_msg->header.stamp, show_img, depth_cloud_temp, trackerData[0].m_camera, feature_points->points);
+        // 从LiDAR中获得视觉特征点的深度值
+        // sensor_msgs::ChannelFloat32 depth_of_points = depthRegister->get_depth(img_msg->header.stamp, show_img, depth_cloud_temp, trackerData[0].m_camera, feature_points->points);
+        sensor_msgs::ChannelFloat32 depth_of_points = depthRegister->get_depthv2(img_msg->header.stamp, show_img, depth_cloud_temp, trackerData[0].m_camera, feature_points->points);
         feature_points->channels.push_back(depth_of_points);
         
         // skip the first image; since no optical speed on frist image
@@ -185,6 +197,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
             pub_feature.publish(feature_points);
 
         // publish features in image
+        // 可视化特征点的深度信息
         if (pub_match.getNumSubscribers() != 0)
         {
             ptr = cv_bridge::cvtColor(ptr, sensor_msgs::image_encodings::RGB8);
@@ -196,12 +209,16 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
                 cv::Mat tmp_img = stereo_img.rowRange(i * ROW, (i + 1) * ROW);
                 cv::cvtColor(show_img, tmp_img, CV_GRAY2RGB);
 
+                // std::cout << "Depth values size: " << depth_of_points.values.size() << std::endl;
+                // std::cout << "Current points size: " << trackerData[i].cur_pts.size() << std::endl;
+
                 for (unsigned int j = 0; j < trackerData[i].cur_pts.size(); j++)
                 {
                     if (SHOW_TRACK)
                     {
                         // track count
-                        double len = std::min(1.0, 1.0 * trackerData[i].track_cnt[j] / WINDOW_SIZE);
+                        // 跟踪次数越多，颜色越接近绿色；跟踪次数越少，颜色越接近红色
+                        double len = std::min(1.0, 1.0 * trackerData[i].track_cnt[j] / WINDOW_SIZE); 
                         cv::circle(tmp_img, trackerData[i].cur_pts[j], 4, cv::Scalar(255 * (1 - len), 255 * len, 0), 4);
                     } else {
                         // depth 
@@ -384,6 +401,7 @@ int main(int argc, char **argv)
     // subscriber to image and lidar
     ros::Subscriber sub_img   = n.subscribe(IMAGE_TOPIC,       5,    img_callback);
     ros::Subscriber sub_lidar = n.subscribe(POINT_CLOUD_TOPIC, 5,    lidar_callback);
+    ros::Subscriber sub_imu  = n.subscribe(IMU_TOPIC,        5,    imuCallback);
     if (!USE_LIDAR)
         sub_lidar.shutdown();
 

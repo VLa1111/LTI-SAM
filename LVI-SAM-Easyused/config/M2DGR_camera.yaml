@@ -5,7 +5,10 @@ project_name: "lvi_sam"
 
 #common parameters
 imu_topic: "/handsfree/imu"
-image_topic: "/canny_edge_merge_img"
+# image_topic: "/canny_edge_merge_img"
+# image_topic: "/camera/color/image_raw"
+image_topic: "/thermal_image_raw"
+# image_topic: "/thermal_image_mono"
 point_cloud_topic: "lvi_sam/lidar/deskew/cloud_deskewed"
 
 # Lidar Params
@@ -61,12 +64,13 @@ extrinsicTranslation: !!opencv-matrix
 
 
 #feature traker paprameters
-max_cnt: 150            # max feature number in feature tracking
+# max_cnt: 150            # max feature number in feature tracking
+max_cnt: 600            # max feature number in feature tracking
 min_dist: 20            # min distance between two features 
 freq: 20                # frequence (Hz) of publish tracking result. At least 10Hz for good estimation. If set 0, the frequence will be same as raw image 
 F_threshold: 1.0        # ransac threshold (pixel)
-show_track: 1           # publish tracking image as topic
-equalize: 1             # if image is too dark or light, trun on equalize to find enough features
+show_track: 0           # publish tracking image as topic
+equalize: 0             # if image is too dark or light, trun on equalize to find enough features // CLAHE开关
 fisheye: 0              # if using fisheye, trun on it. A circle mask will be loaded to remove edge noisy points
 
 #optimization parameters
@@ -83,7 +87,7 @@ rolling_shutter: 0       # 0: global shutter camera, 1: rolling shutter camera
 rolling_shutter_tr: 0    # unit: s. rolling shutter read out time per frame (from data sheet). 
 
 #loop closure parameters
-loop_closure: 1                    # start loop closure
+loop_closure: 0                    # start loop closure
 skip_time: 0.0
 skip_dist: 0.0
 debug_image: 0                      # save raw image in loop detector for visualization prupose; you can close this function by setting 0 

@@ -115,12 +115,13 @@ void Estimator::processIMU(double dt, const Vector3d &linear_acceleration, const
     gyr_0 = angular_velocity;
 }
 
+// 在processImage之前，已完成两帧特征点的跟踪和IMU的预计分
 void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image, 
                              const vector<float> &lidar_initialization_info,
                              const std_msgs::Header &header)
 {
     // Add new image features
-    if (f_manager.addFeatureCheckParallax(frame_count, image, td))
+    if (f_manager.addFeatureCheckParallax(frame_count, image, td)) // 检查视差，判断是否需要添加为关键帧
         marginalization_flag = MARGIN_OLD;
     else
         marginalization_flag = MARGIN_SECOND_NEW;
@@ -131,11 +132,12 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
 
     Headers[frame_count] = header;
 
+    // 构造量测量帧（图像数据、LIO数据、预计分）
     ImageFrame imageframe(image, lidar_initialization_info, header.stamp.toSec());
-    imageframe.pre_integration = tmp_pre_integration;
+    imageframe.pre_integration = tmp_pre_integration; // 两帧图像间的IMU预计分结果
     all_image_frame.insert(make_pair(header.stamp.toSec(), imageframe));
     
-    tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]};
+    tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]}; // 重置IMU预计分结果
 
     // Calibrate rotational extrinsics
     if(ESTIMATE_EXTRINSIC == 2)
@@ -158,11 +160,14 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
 
     if (solver_flag == INITIAL)
     {
+        // 填满滑动窗口，满了才能初始化
         if (frame_count == WINDOW_SIZE)
         {
             bool result = false;
+            // 外参标定成功，且距离上次初始化时间超过0.1s
             if( ESTIMATE_EXTRINSIC != 2 && (header.stamp.toSec() - initial_timestamp) > 0.1)
             {
+                // 视觉和IMU对齐，求解bias、重力、速度
                result = initialStructure();
                initial_timestamp = header.stamp.toSec();
             }
@@ -186,7 +191,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     }
     else
     {
-        solveOdometry();
+        solveOdometry(); // VIO后端核心
 
         if (failureDetection())
         {
@@ -703,6 +708,7 @@ void Estimator::optimization()
     ceres::LossFunction *loss_function;
     //loss_function = new ceres::HuberLoss(1.0);
     loss_function = new ceres::CauchyLoss(1.0);
+    // 添加优化变量
     for (int i = 0; i < WINDOW_SIZE + 1; i++)
     {
         ceres::LocalParameterization *local_parameterization = new PoseLocalParameterization();
@@ -711,6 +717,7 @@ void Estimator::optimization()
         
     }
 
+    // 添加外参优化变量
     for (int i = 0; i < NUM_OF_CAM; i++)
     {
         ceres::LocalParameterization *local_parameterization = new PoseLocalParameterization();
@@ -731,7 +738,7 @@ void Estimator::optimization()
 
     vector2double();
 
-    // marginalization residual
+    // marginalization residual 添加边缘化残差
     if (last_marginalization_info)
     {
         // construct new marginlization_factor
@@ -740,7 +747,7 @@ void Estimator::optimization()
                                  last_marginalization_parameter_blocks);
     }
 
-    // IMU pre-integration residual
+    // IMU pre-integration residual 添加IMU预计分残差
     for (int i = 0; i < WINDOW_SIZE; i++)
     {
         int j = i + 1;

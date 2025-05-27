@@ -62,9 +62,10 @@ void predict(const sensor_msgs::ImuConstPtr &imu_msg)
     double rz = imu_msg->angular_velocity.z;
     Eigen::Vector3d angular_velocity{rx, ry, rz};
 
+    // acc_0与gyr_0都是上一时刻的，这里用的中值积分
     Eigen::Vector3d un_acc_0 = tmp_Q * (acc_0 - tmp_Ba) - estimator.g;
-
     Eigen::Vector3d un_gyr = 0.5 * (gyr_0 + angular_velocity) - tmp_Bg;
+
     tmp_Q = tmp_Q * Utility::deltaQ(un_gyr * dt);
 
     Eigen::Vector3d un_acc_1 = tmp_Q * (linear_acceleration - tmp_Ba) - estimator.g;
@@ -102,6 +103,7 @@ getMeasurements()
 
     while (ros::ok())
     {
+        // 取出特征对应的IMU数据
         if (imu_buf.empty() || feature_buf.empty())
             return measurements;
 
@@ -128,6 +130,7 @@ getMeasurements()
         IMUs.emplace_back(imu_buf.front());
         if (IMUs.empty())
             ROS_WARN("no imu between two image");
+        // 取到了特征和其对应的IMU数据之后，构建一个pair，放入measurements中
         measurements.emplace_back(IMUs, img_msg);
     }
     return measurements;
@@ -151,6 +154,7 @@ void imu_callback(const sensor_msgs::ImuConstPtr &imu_msg)
 
     {
         std::lock_guard<std::mutex> lg(m_state);
+        // 此时系统初始化完成开始稳定运行，此时每收到一个IMU消息，就通过中值积分预测最新的位姿，并发布最新的里程计（IMU同频率）
         predict(imu_msg);
         std_msgs::Header header = imu_msg->header;
         if (estimator.solver_flag == Estimator::SolverFlag::NON_LINEAR)
@@ -209,7 +213,7 @@ void process()
         std::vector<std::pair<std::vector<sensor_msgs::ImuConstPtr>, sensor_msgs::PointCloudConstPtr>> measurements;
         std::unique_lock<std::mutex> lk(m_buf);
         con.wait(lk, [&]
-                 { return (measurements = getMeasurements()).size() != 0; });
+                 { return (measurements = getMeasurements()).size() != 0; }); // measurements - 当前时刻的特征和当前时刻的IMU数据，pair
         lk.unlock();
 
         m_estimator.lock();
@@ -236,6 +240,7 @@ void process()
                     rx = imu_msg->angular_velocity.x;
                     ry = imu_msg->angular_velocity.y;
                     rz = imu_msg->angular_velocity.z;
+                    // 计算两帧图像之间的IMU预计分值
                     estimator.processIMU(dt, Vector3d(dx, dy, dz), Vector3d(rx, ry, rz));
                     //printf("imu: dt:%f a: %f %f %f w: %f %f %f\n",dt, dx, dy, dz, rx, ry, rz);
                 }
@@ -280,7 +285,7 @@ void process()
                 ROS_ASSERT(z == 1);
                 Eigen::Matrix<double, 8, 1> xyz_uv_velocity_depth;
                 xyz_uv_velocity_depth << x, y, z, p_u, p_v, velocity_x, velocity_y, depth;
-                image[feature_id].emplace_back(camera_id, xyz_uv_velocity_depth);
+                image[feature_id].emplace_back(camera_id, xyz_uv_velocity_depth); // 根据相机的ID，将特征容器的信息push到新容器
             }
 
             // Get initialization info from lidar odometry
@@ -334,9 +339,9 @@ int main(int argc, char **argv)
 #endif
 
     ros::Subscriber sub_imu = n.subscribe(IMU_TOPIC, 5000, imu_callback, ros::TransportHints().tcpNoDelay());
-    ros::Subscriber sub_odom = n.subscribe("odometry/imu", 5000, odom_callback);
+    ros::Subscriber sub_odom = n.subscribe("odometry/imu", 5000, odom_callback); // 激光里程计
     ros::Subscriber sub_image = n.subscribe(PROJECT_NAME + "/vins/feature/feature", 1, feature_callback);
-    ros::Subscriber sub_restart = n.subscribe(PROJECT_NAME + "/vins/feature/restart", 1, restart_callback);
+    ros::Subscriber sub_restart = n.subscribe(PROJECT_NAME + "/vins/feature/restart", 1, restart_callback); // 如果跟踪不好，需要重启
     if (!USE_LIDAR)
         sub_odom.shutdown();
 

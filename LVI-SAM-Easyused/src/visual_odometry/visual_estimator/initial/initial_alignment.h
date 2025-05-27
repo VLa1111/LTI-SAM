@@ -52,7 +52,7 @@ class ImageFrame
         map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>> > > points;
         double t;
         
-        IntegrationBase *pre_integration;
+        IntegrationBase *pre_integration; // 两帧图像间的IMU预计分结果
         bool is_key_frame;
 
         // Lidar odometry info
