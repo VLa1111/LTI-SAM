@@ -627,8 +627,8 @@ void FeatureTracker::readImage_thermal_v2(const cv::Mat &_img, double _cur_time)
     cv::Mat img;
     cv::Mat mag, ang, enhanced;
     int grid_size = 20;
-    int grad_thresh = 20;
-    cv::Size winSize(31, 31); // 窗口大小
+    int grad_thresh = 10;
+    cv::Size winSize(20, 20); // 窗口大小
     int maxLevel = 3;
     const float orient_thresh = 20.0f; // 方向差异阈值
     const int min_lifetime = 6;        // 最小生命周期阈值

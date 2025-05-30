@@ -12,7 +12,7 @@ class ThermalTrackerROS:
     def __init__(self):
         self.bridge = CvBridge()
         self.image_sub = rospy.Subscriber(
-            "/thermal_image_raw", 
+            "/thermal_image_mono", 
             Image, 
             self.image_callback,
             queue_size=1,
@@ -32,14 +32,14 @@ class ThermalTrackerROS:
 
         # 优化参数
         self.grad_thresh = 30          # 梯度幅值的阈值，用于筛选特征点
-        self.orient_thresh = 20        # 特征点方向变化的阈值，用于筛选跟踪点
+        self.orient_thresh = 10        # 特征点方向变化的阈值，用于筛选跟踪点
         # self.min_features = 100
         self.target_features = 800
-        self.grid_size = 20            # 图像网格大小，用于均匀分布特征点。
+        self.grid_size = 40            # 图像网格大小，用于均匀分布特征点。
         # self.max_dist = 3.0            # 特征点的最大距离，用于筛选
         self.min_lifetime = 3          # 提高最小生命周期
         self.stable_feature_thresh = 6 # 稳定特征点阈值
-        self.max_new_features = 200    # 每帧最大新增特征数
+        self.max_new_features = 100    # 每帧最大新增特征数
         # self.min_gradient = 30         # 最小梯度阈值
 
         self.lk_params = dict(
@@ -68,6 +68,7 @@ class ThermalTrackerROS:
         enhanced = clahe.apply(gray)
         denoised = cv2.fastNlMeansDenoising(enhanced, None, 10, 7, 21)
         return denoised
+        # return enhanced
 
     def _compute_gradient(self, gray): # 使用 Sobel 算子计算图像的梯度幅值（mag）和方向（ang）
         enhanced = self._enhance_thermal_image(gray)
@@ -96,20 +97,22 @@ class ThermalTrackerROS:
                 if existing_grid.get((gx, gy), False):
                     continue
 
+                # priority_region = False
+
                 if existing_pts is not None:
                     priority_region = False
-                    if abs(self.yaw_rate) > abs(self.pitch_rate):
+                    if abs(self.yaw_rate) > abs(self.pitch_rate): # 偏航运动主导
                         if self.yaw_rate > 0:
                             priority_region = x < w * 2 // 3
                         elif self.yaw_rate < 0:
                             priority_region = x > w // 3
-                    elif abs(self.pitch_rate) > 0.05:
+                    elif abs(self.pitch_rate) > 0.05: # 俯仰运动主导
                         if self.pitch_rate > 0:
                             priority_region = y > h // 3
                         elif self.pitch_rate < 0:
                             priority_region = y < h * 2 // 3
                     if not priority_region:
-                        if np.random.rand() > 0.3:
+                        if np.random.rand() > 0.8:
                             continue
 
                 y_end = min(y + self.grid_size, h)
@@ -120,9 +123,14 @@ class ThermalTrackerROS:
                 if block_mag.size == 0:
                     continue
 
+                # current_thresh = self.grad_thresh * (0.7 if priority_region else 1.2)
+                # 改进梯度幅值阈值 2025-5-27
+                mean_grad = np.mean(mag)
+                self.grad_thresh = max(30, mean_grad)
                 max_val = np.max(block_mag)
                 if max_val > self.grad_thresh:
-                    pt = np.unravel_index(np.argmax(block_mag), block_mag.shape)
+                # if max_val > current_thresh:
+                    pt = np.unravel_index(np.argmax(block_mag), block_mag.shape) # 找到最大值位置
                     kp_y = y + pt[0]
                     kp_x = x + pt[1]
                     # 检查局部一致性
@@ -165,7 +173,7 @@ class ThermalTrackerROS:
                 self.prev['gray'] = None
                 return
             
-            # 根据梯度方向图ang，计算当前帧特征点的方向
+            # 根据梯度方向图ang，提取当前帧特征点的方向
             valid_kps = p1[valid] 
             curr_orient = np.zeros(len(valid_kps))
             for i, (x, y) in enumerate(valid_kps):
@@ -182,7 +190,7 @@ class ThermalTrackerROS:
             # 方向差异阈值（self.orient_thresh）和生命周期（self.min_lifetime），筛选方向一致或生命周期较短的特征点
             orient_mask = (orient_diff < self.orient_thresh) | (prev_lifetime_valid < self.min_lifetime) 
 
-            # 更新筛选后的特征点坐标（final_kps）、方向（final_orient）和生命周期（final_lifetime
+            # 更新筛选后的特征点坐标（final_kps）、方向（final_orient）和生命周期（final_lifetime）
             final_kps = valid_kps[orient_mask]
             prev_kps = self.prev['kps'][valid][orient_mask]
             final_orient = curr_orient[orient_mask]

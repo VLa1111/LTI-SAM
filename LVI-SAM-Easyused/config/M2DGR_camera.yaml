@@ -7,8 +7,8 @@ project_name: "lvi_sam"
 imu_topic: "/handsfree/imu"
 # image_topic: "/canny_edge_merge_img"
 # image_topic: "/camera/color/image_raw"
-image_topic: "/thermal_image_raw"
-# image_topic: "/thermal_image_mono"
+# image_topic: "/thermal_image_raw"
+image_topic: "/thermal_image_mono"
 point_cloud_topic: "lvi_sam/lidar/deskew/cloud_deskewed"
 
 # Lidar Params
@@ -40,6 +40,10 @@ acc_n: 1.2820343288774358e-01          # accelerometer measurement noise standar
 gyr_n: 2.1309311394972831e-02        # gyroscope measurement noise standard deviation.     #0.05
 acc_w: 1.3677912958097768e-02        # accelerometer bias random work noise standard deviation.  #0.02
 gyr_w: 3.6603917782528627e-04      # gyroscope bias random work noise standard deviation.     #4.0e-5
+# acc_n: 3.7686306102624571e-02         # accelerometer measurement noise standard deviation. #0.2
+# gyr_n: 2.3417543020438883e-03        # gyroscope measurement noise standard deviation.     #0.05
+# acc_w: 1.1416642385952368e-03        # accelerometer bias random work noise standard deviation.  #0.02
+# gyr_w: 1.4428407712885209e-05      # gyroscope bias random work noise standard deviation.     #4.0e-5
 g_norm: 9.805       # gravity magnitude
 
 

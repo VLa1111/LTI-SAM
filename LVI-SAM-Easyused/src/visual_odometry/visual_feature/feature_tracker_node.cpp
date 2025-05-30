@@ -185,7 +185,8 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
 
         // 从LiDAR中获得视觉特征点的深度值
         // sensor_msgs::ChannelFloat32 depth_of_points = depthRegister->get_depth(img_msg->header.stamp, show_img, depth_cloud_temp, trackerData[0].m_camera, feature_points->points);
-        sensor_msgs::ChannelFloat32 depth_of_points = depthRegister->get_depthv2(img_msg->header.stamp, show_img, depth_cloud_temp, trackerData[0].m_camera, feature_points->points);
+        // sensor_msgs::ChannelFloat32 depth_of_points = depthRegister->get_depthv2(img_msg->header.stamp, show_img, depth_cloud_temp, trackerData[0].m_camera, feature_points->points);
+        sensor_msgs::ChannelFloat32 depth_of_points = depthRegister->get_depthv3(img_msg->header.stamp, show_img, depth_cloud_temp, trackerData[0].m_camera, feature_points->points);
         feature_points->channels.push_back(depth_of_points);
         
         // skip the first image; since no optical speed on frist image
