@@ -59,8 +59,8 @@ def main():
     # === 方法1：OpenCV goodFeaturesToTrack ===
     gray1 = cv2.cvtColor(img1, cv2.COLOR_BGR2GRAY)
     gray2 = cv2.cvtColor(img2, cv2.COLOR_BGR2GRAY)
-    pts1_opencv = cv2.goodFeaturesToTrack(gray1, maxCorners=200, qualityLevel=0.01, minDistance=10)
-    pts2_opencv = cv2.goodFeaturesToTrack(gray2, maxCorners=200, qualityLevel=0.01, minDistance=10)
+    pts1_opencv = cv2.goodFeaturesToTrack(gray1, maxCorners=150, qualityLevel=0.01, minDistance=20)
+    pts2_opencv = cv2.goodFeaturesToTrack(gray2, maxCorners=150, qualityLevel=0.01, minDistance=20)
 
     # === 方法2：uniformFeatureDetection ===
     pts1_uniform = uniform_feature_detection(img1)
@@ -76,7 +76,7 @@ def main():
     plt.subplot(2, 2, 3)
     draw_keypoints(img2, pts2_opencv[:, 0] if pts2_opencv is not None else [], "img2 - OpenCV")
     plt.subplot(2, 2, 4)
-    draw_keypoints(img2, pts2_uniform, "img2 - Uniform Feature Detection")
+    draw_keypoints(img2, pts2_uniform, "img2 - Ours")
 
     plt.tight_layout()
     plt.show()

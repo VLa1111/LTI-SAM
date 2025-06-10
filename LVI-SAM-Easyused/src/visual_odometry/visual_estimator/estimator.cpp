@@ -1,6 +1,6 @@
 #include "estimator.h"
 
-Estimator::Estimator(): f_manager{Rs}
+Estimator::Estimator(): f_manager{Rs}, f_manager_other{Rs}
 {
     failureCount = -1;
     clearState();
@@ -92,9 +92,9 @@ void Estimator::processIMU(double dt, const Vector3d &linear_acceleration, const
     {
         pre_integrations[frame_count] = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]};
     }
-    if (frame_count != 0)
+    if (frame_count != 0) // 若为第一帧，则无预积分
     {
-        pre_integrations[frame_count]->push_back(dt, linear_acceleration, angular_velocity);
+        pre_integrations[frame_count]->push_back(dt, linear_acceleration, angular_velocity); // 内含预积分的过程
 
         tmp_pre_integration->push_back(dt, linear_acceleration, angular_velocity);
 
@@ -121,8 +121,8 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
                              const std_msgs::Header &header)
 {
     // Add new image features
-    if (f_manager.addFeatureCheckParallax(frame_count, image, td)) // 检查视差，判断是否需要添加为关键帧
-        marginalization_flag = MARGIN_OLD;
+    if (f_manager.addFeatureCheckParallax(frame_count, image, td)) // 检查视差，若视差大则添加为关键帧 
+        marginalization_flag = MARGIN_OLD; // 边缘化最老的帧
     else
         marginalization_flag = MARGIN_SECOND_NEW;
 
@@ -137,7 +137,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     imageframe.pre_integration = tmp_pre_integration; // 两帧图像间的IMU预计分结果
     all_image_frame.insert(make_pair(header.stamp.toSec(), imageframe));
     
-    tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]}; // 重置IMU预计分结果
+    tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]}; 
 
     // Calibrate rotational extrinsics
     if(ESTIMATE_EXTRINSIC == 2)
@@ -174,7 +174,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
             if(result)
             {
                 solver_flag = NON_LINEAR;
-                solveOdometry();
+                solveOdometry(); // VIO后端核心：优化
                 slideWindow();
                 f_manager.removeFailures();
                 // ROS_INFO("Initialization finish!");
@@ -191,7 +191,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     }
     else
     {
-        solveOdometry(); // VIO后端核心
+        solveOdometry(); // VIO后端核心：优化
 
         if (failureDetection())
         {
@@ -217,6 +217,121 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
         last_P0 = Ps[0];
     }
 }
+
+void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image, 
+                             const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image_other,
+                             const vector<float> &lidar_initialization_info,
+                             const std_msgs::Header &header)
+{
+    // Add new image features
+    if (f_manager.addFeatureCheckParallax(frame_count, image, td)) // 检查视差，若视差大则添加为关键帧 
+        marginalization_flag = MARGIN_OLD; // 边缘化最老的帧
+    else
+        marginalization_flag = MARGIN_SECOND_NEW;
+
+    if (f_manager_other.addFeatureCheckParallax(frame_count_other, image_other, td)) // 检查视差，若视差大则添加为关键帧 
+        marginalization_flag = MARGIN_OLD; // 边缘化最老的帧
+    else
+        marginalization_flag = MARGIN_SECOND_NEW;
+
+    // Marginalize old imgs if lidar odometry available for initialization
+    if (solver_flag == INITIAL && lidar_initialization_info[0] >= 0)
+        marginalization_flag = MARGIN_OLD;
+
+    Headers[frame_count] = header;
+    Headers[frame_count_other] = header;
+
+    // 构造量测量帧（图像数据、LIO数据、预计分）
+    ImageFrame imageframe(image, lidar_initialization_info, header.stamp.toSec());
+    ImageFrame imageframe_other(image_other, lidar_initialization_info, header.stamp.toSec());
+    imageframe.pre_integration = tmp_pre_integration; // 两帧图像间的IMU预计分结果
+    imageframe_other.pre_integration = tmp_pre_integration; // 两帧图像间的IMU预计分结果
+    all_image_frame.insert(make_pair(header.stamp.toSec(), imageframe));
+    all_image_frame_other.insert(make_pair(header.stamp.toSec(), imageframe_other));
+    
+    tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]}; 
+
+    // Calibrate rotational extrinsics
+    if(ESTIMATE_EXTRINSIC == 2)
+    {
+        ROS_WARN("calibrating extrinsic param, rotation movement is needed");
+        if (frame_count != 0)
+        {
+            vector<pair<Vector3d, Vector3d>> corres = f_manager.getCorresponding(frame_count - 1, frame_count);
+            Matrix3d calib_ric;
+            if (initial_ex_rotation.CalibrationExRotation(corres, pre_integrations[frame_count]->delta_q, calib_ric))
+            {
+                ROS_WARN("initial extrinsic rotation calib success");
+                ROS_WARN_STREAM("initial extrinsic rotation: " << endl << calib_ric);
+                ric[0] = calib_ric;
+                RIC[0] = calib_ric;
+                ESTIMATE_EXTRINSIC = 1;
+            }
+        }
+    }
+
+    if (solver_flag == INITIAL)
+    {
+        // 填满滑动窗口，满了才能初始化
+        if (frame_count == WINDOW_SIZE)
+        {
+            bool result = false;
+            // 外参标定成功，且距离上次初始化时间超过0.1s
+            if( ESTIMATE_EXTRINSIC != 2 && (header.stamp.toSec() - initial_timestamp) > 0.1)
+            {
+                // 视觉和IMU对齐，求解bias、重力、速度
+               result = initialStructure();
+               initial_timestamp = header.stamp.toSec();
+            }
+            if(result)
+            {
+                solver_flag = NON_LINEAR;
+                solveOdometry(); // VIO后端核心：优化
+                slideWindow();
+                f_manager.removeFailures();
+                f_manager_other.removeFailures();
+                // ROS_INFO("Initialization finish!");
+                last_R = Rs[WINDOW_SIZE];
+                last_P = Ps[WINDOW_SIZE];
+                last_R0 = Rs[0];
+                last_P0 = Ps[0];
+            }
+            else
+                slideWindow();
+        }
+        else
+            frame_count++;
+    }
+    else
+    {
+        solveOdometry(); // VIO后端核心：优化
+
+        if (failureDetection())
+        {
+            ROS_ERROR("VINS failure detection!");
+            failure_occur = 1;
+            clearState();
+            setParameter();
+            ROS_ERROR("VINS system reboot!");
+            return;
+        }
+
+        slideWindow();
+        f_manager.removeFailures();
+        f_manager_other.removeFailures();
+
+        // prepare output of VINS
+        key_poses.clear();
+        for (int i = 0; i <= WINDOW_SIZE; i++)
+            key_poses.push_back(Ps[i]);
+
+        last_R = Rs[WINDOW_SIZE];
+        last_P = Ps[WINDOW_SIZE];
+        last_R0 = Rs[0];
+        last_P0 = Ps[0];
+    }
+}
+
 bool Estimator::initialStructure()
 {
     // Lidar initialization
@@ -537,7 +652,10 @@ void Estimator::solveOdometry()
 
     if (solver_flag == NON_LINEAR)
     {
+        // 1、先用IMU预积分的位姿，对还未恢复上深度的特征点进行三角化
         f_manager.triangulate(Ps, tic, ric);
+        // f_manager_other.triangulate(Ps, tic, ric);
+        // 2、根据新的视觉量测和IMU信息在滑动窗口内进行非线性优化
         optimization();
     }
 }
@@ -701,14 +819,18 @@ bool Estimator::failureDetection()
     return false;
 }
 
-
+// VIO非线性优化思路
+// 1、添加优化变量
+// 2、添加残差
+// 3、求解器计算
+// 4、边缘化
 void Estimator::optimization()
 {
     ceres::Problem problem;
     ceres::LossFunction *loss_function;
     //loss_function = new ceres::HuberLoss(1.0);
     loss_function = new ceres::CauchyLoss(1.0);
-    // 添加优化变量
+    // 添加优化变量 para_Pose、para_SpeedBias
     for (int i = 0; i < WINDOW_SIZE + 1; i++)
     {
         ceres::LocalParameterization *local_parameterization = new PoseLocalParameterization();
@@ -717,7 +839,7 @@ void Estimator::optimization()
         
     }
 
-    // 添加外参优化变量
+    // 添加外参优化变量 para_Ex_Pose，ESTIMATE_EXTRINSIC控制
     for (int i = 0; i < NUM_OF_CAM; i++)
     {
         ceres::LocalParameterization *local_parameterization = new PoseLocalParameterization();
@@ -730,6 +852,7 @@ void Estimator::optimization()
         else
             ROS_DEBUG("estimate extinsic param");
     }
+    // 添加时间偏差优化变量 para_Td， ESTIMATE_TD控制
     if (ESTIMATE_TD)
     {
         problem.AddParameterBlock(para_Td[0], 1);
@@ -738,7 +861,7 @@ void Estimator::optimization()
 
     vector2double();
 
-    // marginalization residual 添加边缘化残差
+    // 添加边缘化残差 marginalization residual
     if (last_marginalization_info)
     {
         // construct new marginlization_factor
@@ -747,7 +870,7 @@ void Estimator::optimization()
                                  last_marginalization_parameter_blocks);
     }
 
-    // IMU pre-integration residual 添加IMU预计分残差
+    // 添加IMU预计分残差 imu_factor 
     for (int i = 0; i < WINDOW_SIZE; i++)
     {
         int j = i + 1;
@@ -757,7 +880,7 @@ void Estimator::optimization()
         problem.AddResidualBlock(imu_factor, NULL, para_Pose[i], para_SpeedBias[i], para_Pose[j], para_SpeedBias[j]);
     }
 
-    // Image feature re-projection residual
+    // 添加视觉重投影残差 
     int f_m_cnt = 0;
     int feature_index = -1;
     for (auto &it_per_id : f_manager.feature)
@@ -803,6 +926,50 @@ void Estimator::optimization()
             f_m_cnt++;
         }
     }
+    // Robust_KLT传送过来的
+    // for (auto &it_per_id : f_manager_other.feature)
+    // {
+    //     it_per_id.used_num = it_per_id.feature_per_frame.size();
+    //     if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
+    //         continue;
+ 
+    //     ++feature_index;
+
+    //     int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
+        
+    //     Vector3d pts_i = it_per_id.feature_per_frame[0].point;
+
+    //     for (auto &it_per_frame : it_per_id.feature_per_frame)
+    //     {
+    //         imu_j++;
+    //         if (imu_i == imu_j)
+    //         {
+    //             continue;
+    //         }
+    //         Vector3d pts_j = it_per_frame.point;
+    //         if (ESTIMATE_TD)
+    //         {
+    //             ProjectionTdFactor *f_td = new ProjectionTdFactor(pts_i, pts_j, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocity,
+    //                                                              it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td,
+    //                                                              it_per_id.feature_per_frame[0].uv.y(), it_per_frame.uv.y());
+    //             problem.AddResidualBlock(f_td, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]);
+                
+    //             // depth is obtained from lidar, skip optimizing it
+    //             if (it_per_id.lidar_depth_flag == true)
+    //                 problem.SetParameterBlockConstant(para_Feature[feature_index]);
+    //         }
+    //         else
+    //         {
+    //             ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j);
+    //             problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]);
+
+    //             // depth is obtained from lidar, skip optimizing it
+    //             if (it_per_id.lidar_depth_flag == true)
+    //                 problem.SetParameterBlockConstant(para_Feature[feature_index]);
+    //         }
+    //         f_m_cnt++;
+    //     }
+    // }
 
     ceres::Solver::Options options;
     options.linear_solver_type = ceres::DENSE_SCHUR;

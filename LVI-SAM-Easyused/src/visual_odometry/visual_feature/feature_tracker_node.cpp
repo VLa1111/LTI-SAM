@@ -180,6 +180,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         // get feature depth from lidar point cloud
         pcl::PointCloud<PointType>::Ptr depth_cloud_temp(new pcl::PointCloud<PointType>());
         mtx_lidar.lock();
+        std::cout << "edge feature's depth_cloud_temp_size = " << depthCloud->size() << std::endl;
         *depth_cloud_temp = *depthCloud;
         mtx_lidar.unlock();
 
@@ -242,6 +243,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
 
 void lidar_callback(const sensor_msgs::PointCloud2ConstPtr& laser_msg)
 {
+    ROS_INFO("lidar_callback triggered");
     static int lidar_count = -1;
     if (++lidar_count % (LIDAR_SKIP+1) != 0)
         return;
@@ -267,7 +269,7 @@ void lidar_callback(const sensor_msgs::PointCloud2ConstPtr& laser_msg)
     #endif
     } 
     catch (tf::TransformException ex){
-        // ROS_ERROR("lidar no tf");
+        ROS_ERROR("lidar no tf");
         return;
     }
 

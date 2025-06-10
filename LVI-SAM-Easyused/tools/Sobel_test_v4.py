@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 
 import rospy
@@ -29,13 +28,13 @@ class ThermalTrackerROS:
 
         self.yaw_rate = 0.0
         self.pitch_rate = 0.0
-        self.imu_lowpass_alpha = 0.5 # IMU 数据的低通滤波系数
+        self.imu_lowpass_alpha = 0.5   # IMU 数据的低通滤波系数
 
         # 优化参数
         self.grad_thresh = 30          # 梯度幅值的阈值，用于筛选特征点
         self.orient_thresh = 10        # 特征点方向变化的阈值，用于筛选跟踪点
         # self.min_features = 100
-        self.target_features = 800
+        self.target_features = 150
         self.grid_size = 40            # 图像网格大小，用于均匀分布特征点。
         # self.max_dist = 3.0            # 特征点的最大距离，用于筛选
         self.min_lifetime = 3          # 提高最小生命周期
@@ -71,39 +70,27 @@ class ThermalTrackerROS:
         return denoised
         # return enhanced
 
-    # def _compute_gradient(self, gray): # 使用 Sobel 算子计算图像的梯度幅值（mag）和方向（ang）
-    #     enhanced = self._enhance_thermal_image(gray)
-    #     blurred = cv2.GaussianBlur(enhanced, (5, 5), 1.5)
-    #     gx = cv2.Sobel(blurred, cv2.CV_32F, 1, 0, ksize=3)  
-    #     gy = cv2.Sobel(blurred, cv2.CV_32F, 0, 1, ksize=3)
-    #     mag, ang = cv2.cartToPolar(gx, gy, angleInDegrees=True)
-    #     cv2.imshow("Mag", mag)
-    #     cv2.waitKey(1)
-    #     return mag, ang, enhanced
-
-    def _compute_gradient(self, gray):
-        # 方法1：增强预处理和降噪
+    def _compute_gradient(self, gray): # 使用 Sobel 算子计算图像的梯度幅值（mag）和方向（ang）
         enhanced = self._enhance_thermal_image(gray)
-        # 多级降噪
-        # 1. 双边滤波 - 保边去噪
-        denoised = cv2.bilateralFilter(enhanced, 9, 75, 75)
-        # 2. 更强的高斯模糊
-        blurred = cv2.GaussianBlur(denoised, (7, 7), 2.0)
-        # 3. 使用Scharr算子替代Sobel（更好的抗噪性）
-        gx = cv2.Scharr(blurred, cv2.CV_32F, 1, 0)
-        gy = cv2.Scharr(blurred, cv2.CV_32F, 0, 1)
+        blurred = cv2.GaussianBlur(enhanced, (5, 5), 1.5)
+        gx = cv2.Sobel(blurred, cv2.CV_32F, 1, 0, ksize=3)  
+        gy = cv2.Sobel(blurred, cv2.CV_32F, 0, 1, ksize=3)
+        # gx = cv2.Sobel(enhanced, cv2.CV_32F, 1, 0, ksize=3)  
+        # gy = cv2.Sobel(enhanced, cv2.CV_32F, 0, 1, ksize=3)
         mag, ang = cv2.cartToPolar(gx, gy, angleInDegrees=True)
-        # 4. 梯度幅值后处理
-        # 阈值化去除弱梯度
-        mag_thresh = np.percentile(mag, 70)  # 保留前30%的强梯度
-        mag[mag < mag_thresh] = 0
-        # 形态学操作进一步平滑
-        # kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-        # mag = cv2.morphologyEx(mag, cv2.MORPH_CLOSE, kernel)
-        cv2.imshow("mag", mag)
-        cv2.waitKey(1)
         return mag, ang, enhanced
     
+    def draw_overlay_info(self, image, title, tracked_pts, new_pts):
+        overlay = image.copy()
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        font_scale = 0.5
+        thickness = 1
+        color = (255, 255, 255)
+        cv2.putText(overlay, f"{title}", (10, 20), font, font_scale, (0, 255, 255), thickness + 1)
+        cv2.putText(overlay, f"Tracked: {tracked_pts}", (10, 40), font, font_scale, color, thickness)
+        # cv2.putText(overlay, f"New: {new_pts}", (10, 60), font, font_scale, color, thickness)
+        return overlay
+
 
     def _uniform_feature_detection(self, mag, ang, existing_pts=None): # 1、基于梯度幅值从图像中均匀提取特征点；2、支持基于 IMU 数据的优先区域提取；3、检查局部梯度一致性，过滤噪声点
         h, w = mag.shape
@@ -164,13 +151,6 @@ class ThermalTrackerROS:
                     local_mag = mag[max(0,kp_y-1):min(kp_y+2,h), max(0,kp_x-1):min(kp_x+2,w)]
                     if np.std(local_mag) < 5:  # 局部梯度变化太小，可能是噪声
                         continue
-
-                    # 检查特征点与现有特征点的最小距离
-                    if existing_pts is not None:
-                        min_dist = np.min(np.linalg.norm(existing_pts - np.array([kp_x, kp_y]), axis=1))
-                        if min_dist < self.grid_size // 2:
-                            continue
-
                     keypoints.append((kp_x, kp_y))
                     orientations.append(block_ang[pt[0], pt[1]])
 
@@ -275,8 +255,50 @@ class ThermalTrackerROS:
                     cv2.circle(vis, pt1_int, 2, color, -1)
                     cv2.line(vis, pt0_int, pt1_int, (0, 200, 0), 1)
 
-            cv2.imshow("Thermal Feature Tracker", vis)
+            # ========== 1. 可视化梯度图 ==========
+            mag_vis = cv2.normalize(mag, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8) # 其线性缩放到 0~255 范围，并转为opencv可显示的格式
+            mag_vis = cv2.cvtColor(mag_vis, cv2.COLOR_GRAY2BGR)
+            # mag_vis = cv2.applyColorMap(mag_vis, cv2.COLORMAP_JET) # OpenCV 内置的伪彩色方案 COLORMAP_JET，色彩映射从蓝（低值）→绿→红（高值）
+
+            # ========== 2. OpenCV GFTT + LK 跟踪可视化 ==========
+            if not hasattr(self, 'gftt_prev'):
+                self.gftt_prev = gray.copy()
+                self.gftt_pts = cv2.goodFeaturesToTrack(self.gftt_prev, maxCorners=150, qualityLevel=0.01, minDistance=20)
+                self.gftt_frame = curr_frame.copy()
+                gftt_vis = self.gftt_frame.copy()
+            else:
+                gftt_pts_next, st_gftt, err_gftt = cv2.calcOpticalFlowPyrLK(
+                    self.gftt_prev, enhanced, self.gftt_pts, None, **self.lk_params)
+                
+                gftt_vis = curr_frame.copy()
+                if gftt_pts_next is not None and st_gftt is not None:
+                    for i, (pt1, pt0) in enumerate(zip(gftt_pts_next, self.gftt_pts)):
+                        if st_gftt[i]:
+                            pt1 = tuple(np.int32(pt1.ravel()))
+                            pt0 = tuple(np.int32(pt0.ravel()))
+                            cv2.circle(gftt_vis, pt1, 2, (0, 0, 255), -1)
+                            cv2.line(gftt_vis, pt0, pt1, (0, 0, 200), 1)
+
+                self.gftt_prev = enhanced.copy()
+                self.gftt_pts = cv2.goodFeaturesToTrack(self.gftt_prev, maxCorners=150, qualityLevel=0.01, minDistance=20)
+
+            num_tracked = len(valid_kps)
+            num_new = len(new_kps) if 'new_kps' in locals() else 0
+            num_gftt_tracked = int(np.sum(st_gftt)) if 'st_gftt' in locals() else 0
+
+            mag_vis_info = self.draw_overlay_info(
+                cv2.resize(mag_vis, vis.shape[1::-1]),
+                "Mag",
+                tracked_pts=0,
+                new_pts=0
+            )
+            vis_info = self.draw_overlay_info(vis, "Ours", tracked_pts=num_tracked, new_pts=num_new)
+            gftt_vis_info = self.draw_overlay_info(gftt_vis, "GFTT Tracker", tracked_pts=num_gftt_tracked, new_pts=0)
+
+            vis_combined = cv2.hconcat([mag_vis_info, vis_info, gftt_vis_info])
+            cv2.imshow("Combined Tracker Visualization", vis_combined)
             cv2.waitKey(1)
+
 
         except Exception as e:
             rospy.logerr(f"Processing error: {str(e)}")

@@ -28,7 +28,7 @@ class ThermalTrackerROS:
 
         self.yaw_rate = 0.0
         self.pitch_rate = 0.0
-        self.imu_lowpass_alpha = 0.5 # IMU 数据的低通滤波系数
+        self.imu_lowpass_alpha = 0.5   # IMU 数据的低通滤波系数
 
         # 优化参数
         self.grad_thresh = 30          # 梯度幅值的阈值，用于筛选特征点

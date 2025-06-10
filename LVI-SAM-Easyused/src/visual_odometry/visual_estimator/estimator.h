@@ -36,6 +36,11 @@ class Estimator
                       const vector<float> &lidar_initialization_info,
                       const std_msgs::Header &header);
 
+    void processImage(const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image, 
+                      const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image_other,
+                      const vector<float> &lidar_initialization_info,
+                      const std_msgs::Header &header);
+
     // internal
     void clearState();
     bool initialStructure();
@@ -92,9 +97,11 @@ class Estimator
     vector<Vector3d> angular_velocity_buf[(WINDOW_SIZE + 1)];
 
     int frame_count;
+    int frame_count_other;
     int sum_of_outlier, sum_of_back, sum_of_front, sum_of_invalid;
 
     FeatureManager f_manager;
+    FeatureManager f_manager_other; // 测试：从robust_KLT中获取
     MotionEstimator m_estimator;
     InitialEXRotation initial_ex_rotation;
 
@@ -122,6 +129,7 @@ class Estimator
     vector<double *> last_marginalization_parameter_blocks;
 
     map<double, ImageFrame> all_image_frame;
+    map<double, ImageFrame> all_image_frame_other;
     IntegrationBase *tmp_pre_integration;
 
     int failureCount;

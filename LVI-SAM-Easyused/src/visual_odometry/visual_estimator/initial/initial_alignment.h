@@ -49,10 +49,10 @@ class ImageFrame
             gravity = _lidar_initialization_info[17];
         };
 
-        map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>> > > points;
+        map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>> > > points; // 视觉信息
         double t;
         
-        IntegrationBase *pre_integration; // 两帧图像间的IMU预计分结果
+        IntegrationBase *pre_integration; // IMU信息：两帧图像间的IMU预计分结果
         bool is_key_frame;
 
         // Lidar odometry info

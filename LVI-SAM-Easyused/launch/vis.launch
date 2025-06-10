@@ -1,0 +1,9 @@
+<launch>
+    <arg name="project" default="lvi_sam" />
+	<!-- VINS config -->
+	<param name="vins_config_file" type="string" value="/home/jackson/lti_sam_ws/src/LVI-SAM-Easyused/config/M2DGR_camera.yaml" />
+     <!-- Image conversion -->
+
+    <!--- Run Rviz-->
+    <node pkg="$(arg project)" type="$(arg project)_visual_odometry" name="$(arg project)_visual_odometry" output="screen" respawn="true" />
+</launch>

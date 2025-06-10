@@ -745,7 +745,7 @@ public:
         {
             // if (features_3d_sphere->points[i].intensity > 3.0)
                 depth_of_point.values[i] = features_3d_sphere->points[i].intensity; // 更新深度值
-                std::cout << "5、get_depth!!! " << std::endl;
+                // std::cout << "5、get_depth!!! " << std::endl;
         }
 
         // visualization project points on image for visualization (it's slow!)
@@ -958,8 +958,8 @@ public:
 
             if (primary_pointSearchInd.size() == 4 && primary_pointSearchSqDis[3] < dist_sq_threshold)
             {
-                std::cout << "------------------------------------------------------------" << std::endl;
-                std::cout << "Feature " << i << ": kd-tree search results:" << std::endl;
+                // std::cout << "------------------------------------------------------------" << std::endl;
+                // std::cout << "Feature " << i << ": kd-tree search results:" << std::endl;
 
                 // 收集有效深度值
                 vector<pair<float, int>> primary_depth_with_idx;
@@ -969,14 +969,14 @@ public:
                     if (depth > 0 && std::isfinite(depth))
                     {
                         primary_depth_with_idx.emplace_back(depth, j); // 注意这里存储的是局部索引j
-                        std::cout << "  Neighbor " << j << ": distance^2 = " << primary_pointSearchSqDis[j]
-                                  << ", depth = " << depth << std::endl;
+                        // std::cout << "  Neighbor " << j << ": distance^2 = " << primary_pointSearchSqDis[j]
+                        //           << ", depth = " << depth << std::endl;
                     }
                 }
 
                 if (primary_depth_with_idx.size() < 3)
                 {
-                    std::cout << "Not enough valid depth points, skipping feature " << i << std::endl;
+                    // std::cout << "Not enough valid depth points, skipping feature " << i << std::endl;
                     continue;
                 }
 
@@ -994,14 +994,14 @@ public:
                     if (calculate_depth_from_plane(i, consistent_points, primary_pointSearchInd,
                                                    depth_cloud_unit_sphere, features_3d_sphere))
                     {
-                        std::cout << "Successfully calculated depth from primary search directly" << std::endl;
+                        // std::cout << "Successfully calculated depth from primary search directly" << std::endl;
                         continue; // 成功，处理下一个特征点
                     }
                 }
 
                 // 一致点不足3个，进行梯度方向补充搜索
-                std::cout << "Primary search insufficient (" << consistent_points.size()
-                          << " points), performing gradient-based secondary search" << std::endl;
+                // std::cout << "Primary search insufficient (" << consistent_points.size()
+                        //   << " points), performing gradient-based secondary search" << std::endl;
 
                 // 获取特征点的图像坐标和梯度方向
                 float u = features_2d_pixels[i].x;
@@ -1009,18 +1009,18 @@ public:
                 // 边界修正
                 u = std::max(0.0f, std::min((float)(ang.cols - 1), u));
                 v = std::max(0.0f, std::min((float)(ang.rows - 1), v));
-                std::cout << "u = " << u << ", v = " << v << std::endl;
-                std::cout << "ang.cols = " << ang.cols << ", ang.rows = " << ang.rows << std::endl;
+                // std::cout << "u = " << u << ", v = " << v << std::endl;
+                // std::cout << "ang.cols = " << ang.cols << ", ang.rows = " << ang.rows << std::endl;
 
                 if (u >= 0 && u < ang.cols && v >= 0 && v < ang.rows)
                 {
                     float gradient_ang_rad = ang.at<float>((int)v, (int)u);
 
                     // 沿梯度方向搜索更多点
-                    std::cout << "Searching along gradient direction: angle = " << gradient_ang_rad << " radians" << std::endl;
+                    // std::cout << "Searching along gradient direction: angle = " << gradient_ang_rad << " radians" << std::endl;
                     vector<int> secondary_indices = search_along_gradient_direction(
                         i, kdtree, features_3d_sphere, gradient_ang_rad, 0.1f, 30.0f, depth_cloud_unit_sphere);
-                    std::cout << "secondary_indices_size = " << secondary_indices.size() << std::endl;
+                    // std::cout << "secondary_indices_size = " << secondary_indices.size() << std::endl;
 
                     // 合并搜索结果
                     vector<int> all_indices = merge_unique_indices(primary_pointSearchInd, secondary_indices);
@@ -1043,18 +1043,18 @@ public:
 
                         if (consistent_points.size() >= 3)
                         {
-                            std::cout << "Found " << consistent_points.size()
-                                      << " consistent points after secondary search" << std::endl;
+                            // std::cout << "Found " << consistent_points.size()
+                            //           << " consistent points after secondary search" << std::endl;
 
                             if (calculate_depth_from_plane(i, consistent_points, all_indices,
                                                            depth_cloud_unit_sphere, features_3d_sphere))
                             {
-                                std::cout << "Successfully calculated depth from secondary search" << std::endl;
+                                // std::cout << "Successfully calculated depth from secondary search" << std::endl;
                             }
                         }
                         else
                         {
-                            std::cout << "Still insufficient consistent points after secondary search" << std::endl;
+                            // std::cout << "Still insufficient consistent points after secondary search" << std::endl;
                         }
                     }
                 }
@@ -1074,7 +1074,7 @@ public:
         {
             if (features_3d_sphere->points[i].intensity > 2)
                 depth_of_point.values[i] = features_3d_sphere->points[i].intensity; // 更新深度值
-                std::cout << "5、get_depth!!! " << std::endl;
+                // std::cout << "5、get_depth!!! " << std::endl;
         }
 
         // visualization project points on image for visualization (it's slow!)
@@ -1359,7 +1359,7 @@ public:
             }
         }
 
-        std::cout << "Geodesic gradient search found " << result_indices.size() << " candidates" << std::endl;
+        // std::cout << "Geodesic gradient search found " << result_indices.size() << " candidates" << std::endl;
         return result_indices;
     }
 
@@ -1445,19 +1445,19 @@ public:
 
         float s = N.dot(A) / denominator;
 
-        std::cout << "Calculated depths: r1=" << r1 << ", r2=" << r2 << ", r3=" << r3 << std::endl;
-        std::cout << "Calculated s=" << s << std::endl;
+        // std::cout << "Calculated depths: r1=" << r1 << ", r2=" << r2 << ", r3=" << r3 << std::endl;
+        // std::cout << "Calculated s=" << s << std::endl;
 
         float min_depth = std::min({r1, r2, r3});
         float max_depth = std::max({r1, r2, r3});
         float depth_range = max_depth - min_depth;
 
-        std::cout << "Depth range: " << depth_range << std::endl;
+        // std::cout << "Depth range: " << depth_range << std::endl;
 
         // 合理性检查
         if (depth_range > 2.0f || s <= 0.5f || !std::isfinite(s))
         {
-            std::cout << "Invalid calculation result" << std::endl;
+            // std::cout << "Invalid calculation result" << std::endl;
             return false;
         }
         // else if (s - max_depth > 0)
@@ -1480,7 +1480,7 @@ public:
         features_3d_sphere->points[feature_idx].intensity = s;
         // features_3d_sphere->points[feature_idx].intensity = features_3d_sphere->points[feature_idx].x;
 
-        std::cout << "Final depth assigned: " << s << std::endl;
+        // std::cout << "Final depth assigned: " << s << std::endl;
         return true;
     }
 

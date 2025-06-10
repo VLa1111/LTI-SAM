@@ -514,8 +514,8 @@ cv::Mat FeatureTracker::_enhance_thermal_image(const cv::Mat &image){
     cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE(2.0, cv::Size(8, 8));
     clahe->apply(image, enhanced);
     cv::fastNlMeansDenoising(enhanced, denoised, 10, 7, 21);
-
     return denoised;
+    // return enhanced;
 }
 
 std::tuple<cv::Mat, cv::Mat, cv::Mat> FeatureTracker::_compute_gradient(const cv::Mat &image) {
@@ -525,6 +525,9 @@ std::tuple<cv::Mat, cv::Mat, cv::Mat> FeatureTracker::_compute_gradient(const cv
     cv::GaussianBlur(enhanced, blurred, cv::Size(5, 5), 1.5);
     cv::Sobel(blurred, grad_x, CV_32F, 1, 0, 3);
     cv::Sobel(blurred, grad_y, CV_32F, 0, 1, 3);
+
+    // cv::Sobel(enhanced, grad_x, CV_32F, 1, 0, 3);
+    // cv::Sobel(enhanced, grad_y, CV_32F, 0, 1, 3);
     cv::cartToPolar(grad_x, grad_y, mag, ang, true);
 
     return std::make_tuple(mag, ang, enhanced);
