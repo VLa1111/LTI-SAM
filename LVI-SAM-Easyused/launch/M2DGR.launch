@@ -5,7 +5,7 @@
     <param name="vins_config_file" type="string" value="$(find lvi_sam)/config/M2DGR_camera.yaml" />
     <!-- Image conversion -->
     <!-- <node pkg="image_transport" type="republish" name="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" output="screen" respawn="true" /> -->
-    <node pkg="image_transport" type="republish" name="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" output="screen" respawn="true" />
+    <!-- <node pkg="image_transport" type="republish" name="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" output="screen" respawn="true" /> -->
 
 
     <!--- Robot State TF -->

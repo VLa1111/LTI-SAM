@@ -1,0 +1,4 @@
+<launch>
+    <arg name="project" default="lvi_sam" />
+	<node pkg="$(arg project)" type="$(arg project)_visual_odometry" name="$(arg project)_visual_odometry" output="screen" respawn="true" />
+</launch>

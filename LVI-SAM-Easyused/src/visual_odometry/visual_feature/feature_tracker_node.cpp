@@ -180,7 +180,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         // get feature depth from lidar point cloud
         pcl::PointCloud<PointType>::Ptr depth_cloud_temp(new pcl::PointCloud<PointType>());
         mtx_lidar.lock();
-        std::cout << "edge feature's depth_cloud_temp_size = " << depthCloud->size() << std::endl;
+        // std::cout << "edge feature's depth_cloud_temp_size = " << depthCloud->size() << std::endl;
         *depth_cloud_temp = *depthCloud;
         mtx_lidar.unlock();
 

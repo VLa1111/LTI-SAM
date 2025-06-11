@@ -1,0 +1,8 @@
+<launch>
+    <arg name="bag_path" default="/media/eason/ZHITAI-SSD/results" />
+	<arg name="project" default="lvi_sam" />
+	<!-- Visual feature and odometry -->
+	<node pkg="$(arg project)" type="$(arg project)_visual_feature" name="$(arg project)_visual_feature" output="screen" respawn="true" />
+	<node pkg="rosbag" type="record" name="record" args="-O $(arg bag_path)/global_traj.bag /lvi_sam/lidar/mapping/odometry" output="screen" respawn="false" />
+
+</launch>

@@ -149,8 +149,8 @@ void feature_other_callback(const sensor_msgs::PointCloudConstPtr &feature_other
     }
     m_buf_other.lock();
     feature_buf_other.push(feature_other_msg); // 图像回调核心
-    std::cout << "received from robust KLT: " << feature_buf_other.size() << std::endl;
-    // ROS_INFO("\033[1;36m%d\033[0m", feature_buf_other.size());
+    // std::cout << "received from robust KLT: " << feature_buf_other.size() << std::endl;
+    // ROS_INFO("received from robust KLT: \033[1;36m%d\033[0m", feature_buf_other.size());
     m_buf_other.unlock();
     // con.notify_one();
 }
@@ -319,24 +319,26 @@ void process()
             }
             else
             {
+                ROS_DEBUG("KLT feature size: \033[1;36m%d\033[0m", feature_buf_other.size());
                 auto img_msg_other = feature_buf_other.front();
                 feature_buf_other.pop();
                 m_buf_other.unlock();
                 for (unsigned int i = 0; i < img_msg_other->points.size(); i++)
                 {
-                    int v = img_msg->channels[0].values[i] + 0.5;
+                    int v = img_msg_other->channels[0].values[i] + 0.5;
                     int feature_id = v / NUM_OF_CAM;
                     int camera_id = v % NUM_OF_CAM;
-                    double x = img_msg->points[i].x;
-                    double y = img_msg->points[i].y;
-                    double z = img_msg->points[i].z;
-                    double p_u = img_msg->channels[1].values[i];
-                    double p_v = img_msg->channels[2].values[i];
-                    double velocity_x = img_msg->channels[3].values[i];
-                    double velocity_y = img_msg->channels[4].values[i];
-                    double depth = img_msg->channels[5].values[i];
+                    double x = img_msg_other->points[i].x;
+                    double y = img_msg_other->points[i].y;
+                    double z = img_msg_other->points[i].z;
+                    double p_u = img_msg_other->channels[1].values[i];
+                    double p_v = img_msg_other->channels[2].values[i];
+                    double velocity_x = img_msg_other->channels[3].values[i];
+                    double velocity_y = img_msg_other->channels[4].values[i];
+                    double depth = img_msg_other->channels[5].values[i];
 
                     ROS_ASSERT(z == 1);
+                    // if (z == 1) continue; // 如果z==1，说明是无效点
                     Eigen::Matrix<double, 8, 1> xyz_uv_velocity_depth;
                     xyz_uv_velocity_depth << x, y, z, p_u, p_v, velocity_x, velocity_y, depth;
                     image_other[feature_id].emplace_back(camera_id, xyz_uv_velocity_depth); // 相机完整的跟踪信息
@@ -398,8 +400,8 @@ int main(int argc, char **argv)
     ros::Subscriber sub_odom = n.subscribe("odometry/imu", 5000, odom_callback); // 激光里程计
     ros::Subscriber sub_image = n.subscribe(PROJECT_NAME + "/vins/feature/feature", 1, feature_callback);   // 将feature_tracker_node发布的特征点信息存储在feature_buf中
     ros::Subscriber sub_restart = n.subscribe(PROJECT_NAME + "/vins/feature/restart", 1, restart_callback); // 如果跟踪不好，需要重启
-    ros::Subscriber sub_image_other = n.subscribe("/lvi_sam/vins/feature/feature_other", 1, feature_other_callback); // KLT传输
-    // ros::Subscriber sub_image_other = n.subscribe(PROJECT_NAME + "/vins/feature/feature_other", 1, feature_other_callback); // KLT传输
+    // ros::Subscriber sub_image_other = n.subscribe("/lvi_sam/vins/feature/feature_other", 1, feature_other_callback); // KLT传输
+    ros::Subscriber sub_image_other = n.subscribe(PROJECT_NAME + "_klt/vins/feature/feature", 1, feature_other_callback); // KLT传输
     if (!USE_LIDAR)
         sub_odom.shutdown();
 
