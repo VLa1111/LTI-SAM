@@ -281,6 +281,10 @@ void process_thread()
             }
         }
 
+        // test0612
+        // std::cout << "imu_buf.back()->header.stamp.toSec(): " << imu_buf.back()->header.stamp.toSec() << std::endl;
+        // std::cout << "img_buf.front()->header.stamp.toSec(): " << img_buf.front()->header.stamp.toSec() << std::endl;
+
         if (!img_buf.empty() && !imu_buf.empty() && imu_buf.back()->header.stamp.toSec() > img_buf.front()->header.stamp.toSec())
         {
             {
@@ -353,7 +357,7 @@ void process_thread()
                 GyroAidedTracker gyroPredictMatcher(lastFrame, curFrame, imuCalib, bias_g, cv::Mat(), lastFeature,
                                                     tracker_mode,
                                                     GyroAidedTracker::PIXEL_AWARE_PREDICTION,
-                                                    "/home/eason/LTI_ws/mylogs/", half_patch_size);
+                                                    "", half_patch_size);
                 int _n_predict = gyroPredictMatcher.TrackFeatures();
                 curFrame.TrackCntUp();
                 curFrameWithoutGeometryValid = Frame(curFrame);

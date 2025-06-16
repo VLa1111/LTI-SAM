@@ -103,8 +103,8 @@ void readParameters(ros::NodeHandle &n)
                                          << TIC[0].transpose());
     }
 
-    INIT_DEPTH = 5.0;
-    BIAS_ACC_THRESHOLD = 0.1;
+    INIT_DEPTH = 5.0; // 特征点深度默认值
+    BIAS_ACC_THRESHOLD = 0.1; // 没用到
     BIAS_GYR_THRESHOLD = 0.1;
 
     TD = fsSettings["td"];

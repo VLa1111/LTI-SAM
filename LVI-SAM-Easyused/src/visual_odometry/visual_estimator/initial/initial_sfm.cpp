@@ -5,6 +5,7 @@ GlobalSFM::GlobalSFM(){}
 void GlobalSFM::triangulatePoint(Eigen::Matrix<double, 3, 4> &Pose0, Eigen::Matrix<double, 3, 4> &Pose1,
 						Vector2d &point0, Vector2d &point1, Vector3d &point_3d)
 {
+	// 通过奇异值分解求解AX=0
 	Matrix4d design_matrix = Matrix4d::Zero();
 	design_matrix.row(0) = point0[0] * Pose0.row(2) - Pose0.row(0);
 	design_matrix.row(1) = point0[1] * Pose0.row(2) - Pose0.row(1);
@@ -22,11 +23,12 @@ void GlobalSFM::triangulatePoint(Eigen::Matrix<double, 3, 4> &Pose0, Eigen::Matr
 bool GlobalSFM::solveFrameByPnP(Matrix3d &R_initial, Vector3d &P_initial, int i,
 								vector<SFMFeature> &sfm_f)
 {
+	// 3D和2D匹配对
 	vector<cv::Point2f> pts_2_vector;
 	vector<cv::Point3f> pts_3_vector;
 	for (int j = 0; j < feature_num; j++)
 	{
-		if (sfm_f[j].state != true)
+		if (sfm_f[j].state != true) // 如果没有三角化成功，则无法执行pnp
 			continue;
 		Vector2d point2d;
 		for (int k = 0; k < (int)sfm_f[j].observation.size(); k++)
@@ -53,8 +55,9 @@ bool GlobalSFM::solveFrameByPnP(Matrix3d &R_initial, Vector3d &P_initial, int i,
 	cv::Rodrigues(tmp_r, rvec);
 	cv::eigen2cv(P_initial, t);
 	cv::Mat K = (cv::Mat_<double>(3, 3) << 1, 0, 0, 0, 1, 0, 0, 0, 1);
+	// 调用opencv的pnp接口
 	bool pnp_succ;
-	pnp_succ = cv::solvePnP(pts_3_vector, pts_2_vector, K, D, rvec, t, 1);
+	pnp_succ = cv::solvePnP(pts_3_vector, pts_2_vector, K, D, rvec, t, 1); // 输出：旋转向量rvec和平移向量t
 	if(!pnp_succ)
 	{
 		return false;
@@ -76,18 +79,19 @@ void GlobalSFM::triangulateTwoFrames(int frame0, Eigen::Matrix<double, 3, 4> &Po
 									 vector<SFMFeature> &sfm_f)
 {
 	assert(frame0 != frame1);
-	for (int j = 0; j < feature_num; j++)
+	for (int j = 0; j < feature_num; j++) // feature_num是特征点总数
 	{
-		if (sfm_f[j].state == true)
+		if (sfm_f[j].state == true) // 已经被三角化了
 			continue;
 		bool has_0 = false, has_1 = false;
 		Vector2d point0;
 		Vector2d point1;
+		// 遍历该特征点的观测，看看是不是能两帧都看到
 		for (int k = 0; k < (int)sfm_f[j].observation.size(); k++)
 		{
 			if (sfm_f[j].observation[k].first == frame0)
 			{
-				point0 = sfm_f[j].observation[k].second;
+				point0 = sfm_f[j].observation[k].second; // 取出在该帧的观测
 				has_0 = true;
 			}
 			if (sfm_f[j].observation[k].first == frame1)
@@ -96,7 +100,7 @@ void GlobalSFM::triangulateTwoFrames(int frame0, Eigen::Matrix<double, 3, 4> &Po
 				has_1 = true;
 			}
 		}
-		if (has_0 && has_1)
+		if (has_0 && has_1) // 如果都能被看到
 		{
 			Vector3d point_3d;
 			triangulatePoint(Pose0, Pose1, point0, point1, point_3d);
@@ -122,11 +126,13 @@ bool GlobalSFM::construct(int frame_num, Quaterniond* q, Vector3d* T, int l,
 	//cout << "set 0 and " << l << " as known " << endl;
 	// have relative_r relative_t
 	// intial two view
+	// 枢纽帧设置为姿态单位阵、平移为0
 	q[l].w() = 1;
 	q[l].x() = 0;
 	q[l].y() = 0;
 	q[l].z() = 0;
 	T[l].setZero();
+	// 求得最后一帧的位姿
 	q[frame_num - 1] = q[l] * Quaterniond(relative_R);
 	T[frame_num - 1] = relative_T;
 	//cout << "init q_l " << q[l].w() << " " << q[l].vec().transpose() << endl;
@@ -155,6 +161,7 @@ bool GlobalSFM::construct(int frame_num, Quaterniond* q, Vector3d* T, int l,
 
 	//1: trangulate between l ----- frame_num - 1
 	//2: solve pnp l + 1; trangulate l + 1 ------- frame_num - 1; 
+	// step 1 求解枢纽帧到最后一帧之间帧的位姿以及对应特征点的三角化
 	for (int i = l; i < frame_num - 1 ; i++)
 	{
 		// solve pnp
@@ -255,6 +262,7 @@ bool GlobalSFM::construct(int frame_num, Quaterniond* q, Vector3d* T, int l,
 		}
 	}
 
+	// 只有视觉重投影构成约束
 	for (int i = 0; i < feature_num; i++)
 	{
 		if (sfm_f[i].state != true)

@@ -590,7 +590,7 @@ void Frame::DetectKeyPoints()
         // 3. 使用 cv::goodFeaturesToTrack 检测新特征点
         int block_size = 3;
         double min_distance = 20;
-        double quality_level = 0.005;
+        double quality_level = 0.01;
         cv::goodFeaturesToTrack(mGray, corners_un, n_new, quality_level, min_distance, mMask, block_size, true, 0.04);
 
 

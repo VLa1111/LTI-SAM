@@ -22,7 +22,7 @@ class IMUFactor : public ceres::SizedCostFunction<15, 7, 9, 7, 9>
     // parameters[0~3]分别对应了4组优化变量的参数块
     virtual bool Evaluate(double const *const *parameters, double *residuals, double **jacobians) const
     {
-
+        // 因为ceres只接受double数组，为了后续计算方便，这里又转回Eigen
         Eigen::Vector3d Pi(parameters[0][0], parameters[0][1], parameters[0][2]);
         Eigen::Quaterniond Qi(parameters[0][6], parameters[0][3], parameters[0][4], parameters[0][5]);
 
@@ -61,7 +61,7 @@ class IMUFactor : public ceres::SizedCostFunction<15, 7, 9, 7, 9>
         }
 #endif
 
-        // 构建IMU残差residual
+        //计算IMU预积分残差，并映射为Eigen
         Eigen::Map<Eigen::Matrix<double, 15, 1>> residual(residuals);
         residual = pre_integration->evaluate(Pi, Qi, Vi, Bai, Bgi,
                                              Pj, Qj, Vj, Baj, Bgj);
@@ -69,13 +69,15 @@ class IMUFactor : public ceres::SizedCostFunction<15, 7, 9, 7, 9>
         // LLT分解，residual 还需乘以信息矩阵的sqrt_info
         // 因为优化函数其实是d=r^T P^-1 r ，P表示协方差，而ceres只接受最小二乘优化
         // 因此需要把P^-1做LLT分解，使d=(L^T r)^T (L^T r) = r'^T r
+        // pre_integration->covariance.inverse()是IMU预积分的协方差矩阵
         Eigen::Matrix<double, 15, 15> sqrt_info = Eigen::LLT<Eigen::Matrix<double, 15, 15>>(pre_integration->covariance.inverse()).matrixL().transpose();
         //sqrt_info.setIdentity();
+        // 带有信息矩阵的残差
         residual = sqrt_info * residual;
 
+        // 量测Z为15维，参数为连续两帧的P、q、V、ba、bg共30维
         if (jacobians)
         {
-            // 获取预积分的误差递推函数中pqv关于ba、bg的Jacobian
             double sum_dt = pre_integration->sum_dt;
             Eigen::Matrix3d dp_dba = pre_integration->jacobian.template block<3, 3>(O_P, O_BA);
             Eigen::Matrix3d dp_dbg = pre_integration->jacobian.template block<3, 3>(O_P, O_BG);
@@ -92,7 +94,7 @@ class IMUFactor : public ceres::SizedCostFunction<15, 7, 9, 7, 9>
 ///                ROS_BREAK();
             }
 
-            // 第i帧的IMU位姿 pbi、qbi
+            // 关于第i帧的位置和姿态的Jacobi
             if (jacobians[0])
             {
                 Eigen::Map<Eigen::Matrix<double, 15, 7, Eigen::RowMajor>> jacobian_pose_i(jacobians[0]);
@@ -119,7 +121,7 @@ class IMUFactor : public ceres::SizedCostFunction<15, 7, 9, 7, 9>
                     //ROS_BREAK();
                 }
             }
-            // 第i帧的imu速度vbi、bai、bgi
+            // 关于第i帧速度vbi、bai、bgi的Jacobi
             if (jacobians[1])
             {
                 Eigen::Map<Eigen::Matrix<double, 15, 9, Eigen::RowMajor>> jacobian_speedbias_i(jacobians[1]);
@@ -149,7 +151,7 @@ class IMUFactor : public ceres::SizedCostFunction<15, 7, 9, 7, 9>
                 //ROS_ASSERT(fabs(jacobian_speedbias_i.maxCoeff()) < 1e8);
                 //ROS_ASSERT(fabs(jacobian_speedbias_i.minCoeff()) < 1e8);
             }
-            // 第j帧的IMU位姿 pbj、qbj
+            // 关于第j帧的位置和姿态的Jacobi
             if (jacobians[2])
             {
                 Eigen::Map<Eigen::Matrix<double, 15, 7, Eigen::RowMajor>> jacobian_pose_j(jacobians[2]);
@@ -169,7 +171,7 @@ class IMUFactor : public ceres::SizedCostFunction<15, 7, 9, 7, 9>
                 //ROS_ASSERT(fabs(jacobian_pose_j.maxCoeff()) < 1e8);
                 //ROS_ASSERT(fabs(jacobian_pose_j.minCoeff()) < 1e8);
             }
-            // 第j帧的IMU速度vbj、baj、bgj
+            // 关于第j帧速度vbi、bai、bgi的Jacobi
             if (jacobians[3])
             {
                 Eigen::Map<Eigen::Matrix<double, 15, 9, Eigen::RowMajor>> jacobian_speedbias_j(jacobians[3]);

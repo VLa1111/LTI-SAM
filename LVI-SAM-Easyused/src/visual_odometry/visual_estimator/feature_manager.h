@@ -34,7 +34,7 @@ class FeaturePerFrame
     Vector3d point;
     Vector2d uv;
     Vector2d velocity;
-    double z;
+    double z; // 特征点的深度
     bool is_used;
     double parallax;
     MatrixXd A;
@@ -47,14 +47,14 @@ class FeaturePerId
 {
   public:
     const int feature_id;
-    int start_frame;
-    vector<FeaturePerFrame> feature_per_frame;
+    int start_frame; // 首次被观测到时，该帧的索引
+    vector<FeaturePerFrame> feature_per_frame; // 能够观测到某个特征点的所有相关帧
 
-    int used_num;
-    bool is_outlier;
-    bool is_margin;
-    double estimated_depth;
-    bool lidar_depth_flag;
+    int used_num; // // 该特征出现的次数
+    bool is_outlier; // 是否外点
+    bool is_margin; // 是否Marg边缘化
+    double estimated_depth; // 估计的逆深度
+    bool lidar_depth_flag; 
     int solve_flag; // 0 haven't solve yet; 1 solve succ; 2 solve fail;
 
     Vector3d gt_p;
@@ -75,7 +75,7 @@ class FeaturePerId
         }
     }
 
-    int endFrame();
+    int endFrame(); // 返回最后一次观测到这个特征点的帧数ID
 };
 
 class FeatureManager

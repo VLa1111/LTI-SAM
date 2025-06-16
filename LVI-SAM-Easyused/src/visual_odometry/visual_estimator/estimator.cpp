@@ -10,11 +10,12 @@ void Estimator::setParameter()
 {
     for (int i = 0; i < NUM_OF_CAM; i++)
     {
-        tic[i] = TIC[i];
+        tic[i] = TIC[i]; // 上一步读参数获得，Rotation from camera frame to imu frame
         ric[i] = RIC[i];
     }
     f_manager.setRic(ric);
-    ProjectionFactor::sqrt_info = FOCAL_LENGTH / 1.5 * Matrix2d::Identity();
+    f_manager_other.setRic(ric);
+    ProjectionFactor::sqrt_info = FOCAL_LENGTH / 1.5 * Matrix2d::Identity(); // 设置重投影置信度：真实的特征点在投影的1.5像素之内
     ProjectionTdFactor::sqrt_info = FOCAL_LENGTH / 1.5 * Matrix2d::Identity();
     td = TD;
 }
@@ -88,6 +89,8 @@ void Estimator::processIMU(double dt, const Vector3d &linear_acceleration, const
         gyr_0 = angular_velocity;
     }
 
+    // 滑窗中有11帧，frame_count指示现在处理到了第几帧
+    // IMU预积分是帧间的约束
     if (!pre_integrations[frame_count])
     {
         pre_integrations[frame_count] = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]};
@@ -223,10 +226,12 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
                              const vector<float> &lidar_initialization_info,
                              const std_msgs::Header &header)
 {
-    // Add new image features
-    if (f_manager.addFeatureCheckParallax(frame_count, image, td)) // 检查视差，若视差大则添加为关键帧 
-        marginalization_flag = MARGIN_OLD; // 边缘化最老的帧
+    // step 1 将特征点信息添加到f_manager特征管理器中，同时通过视察进行关键帧的检查
+    if (f_manager.addFeatureCheckParallax(frame_count, image, td)) // frame_count是滑窗中的帧数
+        // 若上一帧是关键帧，则边缘化最老的帧
+        marginalization_flag = MARGIN_OLD; 
     else
+        // 否则移除上一帧
         marginalization_flag = MARGIN_SECOND_NEW;
 
     if (f_manager_other.addFeatureCheckParallax(frame_count_other, image_other, td)) // 检查视差，若视差大则添加为关键帧 
@@ -242,23 +247,26 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     Headers[frame_count_other] = header;
 
     // 构造量测量帧（图像数据、LIO数据、预计分）
-    ImageFrame imageframe(image, lidar_initialization_info, header.stamp.toSec());
+    ImageFrame imageframe(image, lidar_initialization_info, header.stamp.toSec()); // 图像（前段跟踪信息+LIDAR初始值）
     ImageFrame imageframe_other(image_other, lidar_initialization_info, header.stamp.toSec());
-    imageframe.pre_integration = tmp_pre_integration; // 两帧图像间的IMU预计分结果
-    imageframe_other.pre_integration = tmp_pre_integration; // 两帧图像间的IMU预计分结果
+    imageframe.pre_integration = tmp_pre_integration; // 图像的IMU预计分结果
+    imageframe_other.pre_integration = tmp_pre_integration; 
     all_image_frame.insert(make_pair(header.stamp.toSec(), imageframe));
     all_image_frame_other.insert(make_pair(header.stamp.toSec(), imageframe_other));
     
     tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]}; 
 
-    // Calibrate rotational extrinsics
-    if(ESTIMATE_EXTRINSIC == 2)
+    // step 2 外参初始化
+    if(ESTIMATE_EXTRINSIC == 2) 
     {
         ROS_WARN("calibrating extrinsic param, rotation movement is needed");
         if (frame_count != 0)
         {
+            // 拿到被前后两帧看到的特征点在各自相机坐标系下的归一化坐标
             vector<pair<Vector3d, Vector3d>> corres = f_manager.getCorresponding(frame_count - 1, frame_count);
+            // 定义初始外参
             Matrix3d calib_ric;
+            // 将IMU预计分和特征点归一化坐标传入外参标定函数，并估计外参calib_ric
             if (initial_ex_rotation.CalibrationExRotation(corres, pre_integrations[frame_count]->delta_q, calib_ric))
             {
                 ROS_WARN("initial extrinsic rotation calib success");
@@ -273,7 +281,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     if (solver_flag == INITIAL)
     {
         // 填满滑动窗口，满了才能初始化
-        if (frame_count == WINDOW_SIZE)
+        if (frame_count == WINDOW_SIZE && frame_count_other == WINDOW_SIZE)
         {
             bool result = false;
             // 外参标定成功，且距离上次初始化时间超过0.1s
@@ -299,8 +307,10 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
             else
                 slideWindow();
         }
-        else
+        else {
             frame_count++;
+            frame_count_other++;
+        }
     }
     else
     {
@@ -332,7 +342,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     }
 }
 
-bool Estimator::initialStructure()
+bool Estimator:: initialStructure()
 {
     // Lidar initialization
     {
@@ -392,7 +402,7 @@ bool Estimator::initialStructure()
         }
     }
 
-    //check imu observibility
+    // step 1 检查IMU的能观性
     {
         map<double, ImageFrame>::iterator frame_it;
         Vector3d sum_g;
@@ -402,58 +412,61 @@ bool Estimator::initialStructure()
             Vector3d tmp_g = frame_it->second.pre_integration->delta_v / dt;
             sum_g += tmp_g;
         }
-        Vector3d aver_g;
+        Vector3d aver_g; // 求重力均值
         aver_g = sum_g * 1.0 / ((int)all_image_frame.size() - 1);
         double var = 0;
         for (frame_it = all_image_frame.begin(), frame_it++; frame_it != all_image_frame.end(); frame_it++)
         {
             double dt = frame_it->second.pre_integration->sum_dt;
             Vector3d tmp_g = frame_it->second.pre_integration->delta_v / dt;
-            var += (tmp_g - aver_g).transpose() * (tmp_g - aver_g);
+            var += (tmp_g - aver_g).transpose() * (tmp_g - aver_g); // 求重力方差
             //cout << "frame g " << tmp_g.transpose() << endl;
         }
-        var = sqrt(var / ((int)all_image_frame.size() - 1));
+        var = sqrt(var / ((int)all_image_frame.size() - 1)); // 求重力标准差
         //ROS_WARN("IMU variation %f!", var);
-        if(var < 0.25)
+        if(var < 0.25) // 运动的激励过小
         {
             ROS_INFO("Trying to initialize VINS, IMU excitation not enough!");
             //return false;
         }
     }
     // global sfm
+    // step 2 纯视觉单目SLAM
     Quaterniond Q[frame_count + 1];
     Vector3d T[frame_count + 1];
     map<int, Vector3d> sfm_tracked_points;
-    vector<SFMFeature> sfm_f;
+    vector<SFMFeature> sfm_f; // 保存每个特征点的信息
+    // 遍历所有特征点 
     for (auto &it_per_id : f_manager.feature)
     {
-        int imu_j = it_per_id.start_frame - 1;
+        int imu_j = it_per_id.start_frame - 1; // 取起始帧
         SFMFeature tmp_feature;
-        tmp_feature.state = false;
+        tmp_feature.state = false; // 是否被三角化
         tmp_feature.id = it_per_id.feature_id;
-        for (auto &it_per_frame : it_per_id.feature_per_frame)
+        for (auto &it_per_frame : it_per_id.feature_per_frame) // 遍历该特征点在每帧中的索引
         {
             imu_j++;
-            Vector3d pts_j = it_per_frame.point;
+            Vector3d pts_j = it_per_frame.point; 
+            // 每个特征点在每帧各自坐标系下的观测信息（不用存储归一化坐标的第三个，因为肯定是1）
             tmp_feature.observation.push_back(make_pair(imu_j, Eigen::Vector2d{pts_j.x(), pts_j.y()}));
         }
-        sfm_f.push_back(tmp_feature);
+        sfm_f.push_back(tmp_feature); 
     } 
-    Matrix3d relative_R;
+    Matrix3d relative_R; // 枢纽帧和滑窗中最后一帧的相对位姿
     Vector3d relative_T;
-    int l;
-    if (!relativePose(relative_R, relative_T, l))
+    int l; // 枢纽帧在滑窗中的索引
+    if (!relativePose(relative_R, relative_T, l)) // 找到枢纽帧并用对极几何约束计算相对RT
     {
         ROS_INFO("Not enough features or parallax; Move device around");
         return false;
     }
     GlobalSFM sfm;
-    if(!sfm.construct(frame_count + 1, Q, T, l,
+    if(!sfm.construct(frame_count + 1, Q, T, l, 
               relative_R, relative_T,
               sfm_f, sfm_tracked_points))
     {
         ROS_DEBUG("global SFM failed!");
-        marginalization_flag = MARGIN_OLD;
+        marginalization_flag = MARGIN_OLD; 
         return false;
     }
 
@@ -620,8 +633,8 @@ bool Estimator::relativePose(Matrix3d &relative_R, Vector3d &relative_T, int &l)
     for (int i = 0; i < WINDOW_SIZE; i++)
     {
         vector<pair<Vector3d, Vector3d>> corres;
-        corres = f_manager.getCorresponding(i, WINDOW_SIZE);
-        if (corres.size() > 20)
+        corres = f_manager.getCorresponding(i, WINDOW_SIZE); // WINDOW_SIZE的索引即最后一帧
+        if (corres.size() > 20) // 要求的共视特征点数量
         {
             double sum_parallax = 0;
             double average_parallax;
@@ -629,7 +642,7 @@ bool Estimator::relativePose(Matrix3d &relative_R, Vector3d &relative_T, int &l)
             {
                 Vector2d pts_0(corres[j].first(0), corres[j].first(1));
                 Vector2d pts_1(corres[j].second(0), corres[j].second(1));
-                double parallax = (pts_0 - pts_1).norm();
+                double parallax = (pts_0 - pts_1).norm(); // 计算视差
                 sum_parallax = sum_parallax + parallax;
 
             }
@@ -654,7 +667,7 @@ void Estimator::solveOdometry()
     {
         // 1、先用IMU预积分的位姿，对还未恢复上深度的特征点进行三角化
         f_manager.triangulate(Ps, tic, ric);
-        // f_manager_other.triangulate(Ps, tic, ric);
+        f_manager_other.triangulate(Ps, tic, ric);
         // 2、根据新的视觉量测和IMU信息在滑动窗口内进行非线性优化
         optimization();
     }
@@ -662,6 +675,7 @@ void Estimator::solveOdometry()
 
 void Estimator::vector2double()
 {
+    // 滑窗11帧的位姿+速度+bias
     for (int i = 0; i <= WINDOW_SIZE; i++)
     {
         para_Pose[i][0] = Ps[i].x();
@@ -685,6 +699,7 @@ void Estimator::vector2double()
         para_SpeedBias[i][7] = Bgs[i].y();
         para_SpeedBias[i][8] = Bgs[i].z();
     }
+    // 外参
     for (int i = 0; i < NUM_OF_CAM; i++)
     {
         para_Ex_Pose[i][0] = tic[i].x();
@@ -696,11 +711,15 @@ void Estimator::vector2double()
         para_Ex_Pose[i][5] = q.z();
         para_Ex_Pose[i][6] = q.w();
     }
-
+    // 特征点逆深度
     VectorXd dep = f_manager.getDepthVector();
-    for (int i = 0; i < f_manager.getFeatureCount(); i++)
+    VectorXd dep_other = f_manager_other.getDepthVector();
+    int i = 0;
+    for (; i < f_manager.getFeatureCount(); i++)
         para_Feature[i][0] = dep(i);
-    
+    for (; i < f_manager_other.getFeatureCount(); i++)
+        para_Feature[i][0] = dep_other(i);
+    // 传感器时间同步
     if (ESTIMATE_TD)
         para_Td[0][0] = td;
 }
@@ -827,19 +846,19 @@ bool Estimator::failureDetection()
 void Estimator::optimization()
 {
     ceres::Problem problem;
-    ceres::LossFunction *loss_function;
+    ceres::LossFunction *loss_function; // loss_function是用来删除outlier的
     //loss_function = new ceres::HuberLoss(1.0);
     loss_function = new ceres::CauchyLoss(1.0);
-    // 添加优化变量 para_Pose、para_SpeedBias
-    for (int i = 0; i < WINDOW_SIZE + 1; i++)
+    // 添加优化变量：滑窗中11帧的位置和姿态
+    for (int i = 0; i < WINDOW_SIZE + 1; i++) 
     {
         ceres::LocalParameterization *local_parameterization = new PoseLocalParameterization();
         problem.AddParameterBlock(para_Pose[i], SIZE_POSE, local_parameterization);
-        problem.AddParameterBlock(para_SpeedBias[i], SIZE_SPEEDBIAS);
+        problem.AddParameterBlock(para_SpeedBias[i], SIZE_SPEEDBIAS); 
         
     }
 
-    // 添加外参优化变量 para_Ex_Pose，ESTIMATE_EXTRINSIC控制
+    // 添加优化变量：相机IMU间的外参
     for (int i = 0; i < NUM_OF_CAM; i++)
     {
         ceres::LocalParameterization *local_parameterization = new PoseLocalParameterization();
@@ -852,14 +871,14 @@ void Estimator::optimization()
         else
             ROS_DEBUG("estimate extinsic param");
     }
-    // 添加时间偏差优化变量 para_Td， ESTIMATE_TD控制
+    // 添加优化变量：传感器的时间同步
     if (ESTIMATE_TD)
     {
         problem.AddParameterBlock(para_Td[0], 1);
         //problem.SetParameterBlockConstant(para_Td[0]);
     }
 
-    vector2double();
+    vector2double(); // ceres中所有变量都是用double表示的，所以需要将vector转换为double
 
     // 添加边缘化残差 marginalization residual
     if (last_marginalization_info)
@@ -870,10 +889,11 @@ void Estimator::optimization()
                                  last_marginalization_parameter_blocks);
     }
 
-    // 添加IMU预计分残差 imu_factor 
+    // 添加IMU预计分残差 imu_factor ：帧间约束
     for (int i = 0; i < WINDOW_SIZE; i++)
     {
         int j = i + 1;
+        // 时间过长则IMU预计分预积分约束不可信
         if (pre_integrations[j]->sum_dt > 10.0)
             continue;
         IMUFactor* imu_factor = new IMUFactor(pre_integrations[j]);
@@ -884,6 +904,68 @@ void Estimator::optimization()
     int f_m_cnt = 0;
     int feature_index = -1;
     for (auto &it_per_id : f_manager.feature)
+    {
+        // 特征点有效性检查
+        it_per_id.used_num = it_per_id.feature_per_frame.size(); // 该特征被滑窗中多少帧看到
+        if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
+            continue;
+ 
+        ++feature_index;
+
+        // 第一次观测到这个特征点的帧idx
+        int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
+        // 特征点在第一次观测到的帧中的归一化坐标
+        Vector3d pts_i = it_per_id.feature_per_frame[0].point;
+        if (std::isnan(pts_i[0]) || std::isnan(pts_i[1]) || std::isnan(pts_i[2]) ||
+            std::isinf(pts_i[0]) || std::isinf(pts_i[1]) || std::isinf(pts_i[2]))
+        {
+            std::cout << "check nan/inf -> pts_i[0]: " << pts_i[0] << std::endl;
+            std::cout << "check nan/inf -> pts_i[1]: " << pts_i[1] << std::endl;
+            std::cout << "check nan/inf -> pts_i[2]: " << pts_i[2] << std::endl;
+        }
+
+        for (auto &it_per_frame : it_per_id.feature_per_frame) 
+        {
+            imu_j++;
+            if (imu_i == imu_j)
+            {
+                continue;
+            }
+            //取出在另一帧的归一化坐标
+            Vector3d pts_j = it_per_frame.point; 
+            if (std::isnan(pts_j[0]) || std::isnan(pts_j[1]) || std::isnan(pts_j[2]) ||
+                std::isinf(pts_j[0]) || std::isinf(pts_j[1]) || std::isinf(pts_j[2]))
+            {
+                std::cout << "check nan/inf -> pts_j[0]: " << pts_j[0] << std::endl;
+                std::cout << "check nan/inf -> pts_j[1]: " << pts_j[1] << std::endl;
+                std::cout << "check nan/inf -> pts_j[2]: " << pts_j[2] << std::endl;
+            }
+
+            if (ESTIMATE_TD)
+            {
+                ProjectionTdFactor *f_td = new ProjectionTdFactor(pts_i, pts_j, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocity,
+                                                                 it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td,
+                                                                 it_per_id.feature_per_frame[0].uv.y(), it_per_frame.uv.y());
+                problem.AddResidualBlock(f_td, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]);
+                
+                // depth is obtained from lidar, skip optimizing it
+                if (it_per_id.lidar_depth_flag == true)
+                    problem.SetParameterBlockConstant(para_Feature[feature_index]);
+            }
+            else
+            {
+                ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j); // 里面涉及到计算视觉的Jacobi
+                problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]); // 第一个参数是残差块 第二个参数是鲁棒核函数 其余的是待优化变量
+
+                // depth is obtained from lidar, skip optimizing it
+                if (it_per_id.lidar_depth_flag == true)
+                    problem.SetParameterBlockConstant(para_Feature[feature_index]);
+            }
+            f_m_cnt++;
+        }
+    }
+    // Robust_KLT传送过来的
+    for (auto &it_per_id : f_manager_other.feature)
     {
         it_per_id.used_num = it_per_id.feature_per_frame.size();
         if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
@@ -917,6 +999,7 @@ void Estimator::optimization()
             else
             {
                 ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j);
+                assert(imu_j <= WINDOW_SIZE);
                 problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]);
 
                 // depth is obtained from lidar, skip optimizing it
@@ -926,53 +1009,10 @@ void Estimator::optimization()
             f_m_cnt++;
         }
     }
-    // Robust_KLT传送过来的
-    // for (auto &it_per_id : f_manager_other.feature)
-    // {
-    //     it_per_id.used_num = it_per_id.feature_per_frame.size();
-    //     if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
-    //         continue;
- 
-    //     ++feature_index;
 
-    //     int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
-        
-    //     Vector3d pts_i = it_per_id.feature_per_frame[0].point;
-
-    //     for (auto &it_per_frame : it_per_id.feature_per_frame)
-    //     {
-    //         imu_j++;
-    //         if (imu_i == imu_j)
-    //         {
-    //             continue;
-    //         }
-    //         Vector3d pts_j = it_per_frame.point;
-    //         if (ESTIMATE_TD)
-    //         {
-    //             ProjectionTdFactor *f_td = new ProjectionTdFactor(pts_i, pts_j, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocity,
-    //                                                              it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td,
-    //                                                              it_per_id.feature_per_frame[0].uv.y(), it_per_frame.uv.y());
-    //             problem.AddResidualBlock(f_td, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]);
-                
-    //             // depth is obtained from lidar, skip optimizing it
-    //             if (it_per_id.lidar_depth_flag == true)
-    //                 problem.SetParameterBlockConstant(para_Feature[feature_index]);
-    //         }
-    //         else
-    //         {
-    //             ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j);
-    //             problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]);
-
-    //             // depth is obtained from lidar, skip optimizing it
-    //             if (it_per_id.lidar_depth_flag == true)
-    //                 problem.SetParameterBlockConstant(para_Feature[feature_index]);
-    //         }
-    //         f_m_cnt++;
-    //     }
-    // }
-
+    // 配置求解器进行求解该优化问题
     ceres::Solver::Options options;
-    options.linear_solver_type = ceres::DENSE_SCHUR;
+    options.linear_solver_type = ceres::DENSE_SCHUR; // 优化求解的方法
     //options.num_threads = 2;
     options.trust_region_strategy_type = ceres::DOGLEG;
     options.max_num_iterations = NUM_ITERATIONS;
@@ -986,9 +1026,9 @@ void Estimator::optimization()
         options.max_solver_time_in_seconds = SOLVER_TIME;
 
     ceres::Solver::Summary summary;
-    ceres::Solve(options, &problem, &summary);
+    ceres::Solve(options, &problem, &summary); // ceres优化求解
 
-    double2vector();
+    double2vector(); // 将double转换为Eigen的同时，更新系统状态和深度
 
     if (marginalization_flag == MARGIN_OLD)
     {

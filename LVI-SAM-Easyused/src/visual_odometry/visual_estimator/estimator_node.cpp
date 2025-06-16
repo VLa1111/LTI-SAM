@@ -52,7 +52,7 @@ void predict(const sensor_msgs::ImuConstPtr &imu_msg)
         init_imu = 0;
         return;
     }
-    double dt = t - latest_time;
+    double dt = t - latest_time; // 两帧IMU数据间的时间间隔
     latest_time = t;
 
     double dx = imu_msg->linear_acceleration.x;
@@ -99,6 +99,7 @@ void update()
         predict(tmp_imu_buf.front());
 }
 
+// 匹配好的图像和IMU组
 std::vector<std::pair<std::vector<sensor_msgs::ImuConstPtr>, sensor_msgs::PointCloudConstPtr>>
 getMeasurements()
 {
@@ -106,25 +107,28 @@ getMeasurements()
 
     while (ros::ok())
     {
-        // 取出特征对应的IMU数据
+
         if (imu_buf.empty() || feature_buf.empty())
             return measurements;
-
+        // IMU还没有来
         if (!(imu_buf.back()->header.stamp.toSec() > feature_buf.front()->header.stamp.toSec() + estimator.td))
         {
             return measurements;
         }
 
+        // 只能扔掉一些image
         if (!(imu_buf.front()->header.stamp.toSec() < feature_buf.front()->header.stamp.toSec() + estimator.td))
         {
             ROS_WARN("throw img, only should happen at the beginning");
             feature_buf.pop();
             continue;
         }
+        // 此时保证了图像前有imu数据
         sensor_msgs::PointCloudConstPtr img_msg = feature_buf.front();
-        feature_buf.pop();
+        feature_buf.pop(); 
 
         std::vector<sensor_msgs::ImuConstPtr> IMUs;
+        // 将图像之前的IMU取出来
         while (imu_buf.front()->header.stamp.toSec() < img_msg->header.stamp.toSec() + estimator.td)
         {
             IMUs.emplace_back(imu_buf.front());
@@ -176,7 +180,7 @@ void imu_callback(const sensor_msgs::ImuConstPtr &imu_msg)
         // 此时系统初始化完成开始稳定运行，因为后端的优化是按照图像频率的，很慢，因此每接收到一个IMU数据就通过中值积分预测最新的位姿（IMU同频率）
         predict(imu_msg);
         std_msgs::Header header = imu_msg->header;
-        if (estimator.solver_flag == Estimator::SolverFlag::NON_LINEAR)
+        if (estimator.solver_flag == Estimator::SolverFlag::NON_LINEAR) // 只有在初始化完成之后才会发布IMU预测姿态
             pubLatestOdometry(tmp_P, tmp_Q, tmp_V, header, estimator.failureCount,
                 estimator.tic[0], Eigen::Quaterniond(estimator.ric[0]));
         // pubLatestOdometry(tmp_P, tmp_Q, tmp_V, header, estimator.failureCount,
@@ -248,7 +252,7 @@ void process()
             {
                 double t = imu_msg->header.stamp.toSec();
                 double img_t = img_msg->header.stamp.toSec() + estimator.td;
-                if (t <= img_t)
+                if (t <= img_t) // 针对图像之前的IMU
                 {
                     if (current_time < 0)
                         current_time = t;
@@ -266,7 +270,7 @@ void process()
                     estimator.processIMU(dt, Vector3d(dx, dy, dz), Vector3d(rx, ry, rz));
                     //printf("imu: dt:%f a: %f %f %f w: %f %f %f\n",dt, dx, dy, dz, rx, ry, rz);
                 }
-                else
+                else // 针对最后一个IMU
                 {
                     double dt_1 = img_t - current_time;
                     double dt_2 = t - img_t;
@@ -276,7 +280,7 @@ void process()
                     ROS_ASSERT(dt_1 + dt_2 > 0);
                     double w1 = dt_2 / (dt_1 + dt_2);
                     double w2 = dt_1 / (dt_1 + dt_2);
-                    dx = w1 * dx + w2 * imu_msg->linear_acceleration.x;
+                    dx = w1 * dx + w2 * imu_msg->linear_acceleration.x; // 基于图像前后两个IMU数据，通过插值计算图像时刻的IMU数据
                     dy = w1 * dy + w2 * imu_msg->linear_acceleration.y;
                     dz = w1 * dz + w2 * imu_msg->linear_acceleration.z;
                     rx = w1 * rx + w2 * imu_msg->angular_velocity.x;
@@ -290,9 +294,9 @@ void process()
             // 2. VINS Optimization
             // TicToc t_s;
             map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> image;
-            for (unsigned int i = 0; i < img_msg->points.size(); i++)
+            for (unsigned int i = 0; i < img_msg->points.size(); i++) // 遍历前端光流跟踪的结果
             {
-                int v = img_msg->channels[0].values[i] + 0.5;
+                int v = img_msg->channels[0].values[i] + 0.5; // 特征点的id
                 int feature_id = v / NUM_OF_CAM;
                 int camera_id = v % NUM_OF_CAM;
                 double x = img_msg->points[i].x;
@@ -304,10 +308,10 @@ void process()
                 double velocity_y = img_msg->channels[4].values[i];
                 double depth = img_msg->channels[5].values[i];
 
-                ROS_ASSERT(z == 1);
+                ROS_ASSERT(z == 1); // 若 z 不等于 1，程序会抛出断言错误，提示feature_tracker_node中的并不是归一化坐标
                 Eigen::Matrix<double, 8, 1> xyz_uv_velocity_depth;
                 xyz_uv_velocity_depth << x, y, z, p_u, p_v, velocity_x, velocity_y, depth;
-                image[feature_id].emplace_back(camera_id, xyz_uv_velocity_depth); // 相机完整的跟踪信息
+                image[feature_id].emplace_back(camera_id, xyz_uv_velocity_depth); // 通过ID获取这个特征点在当前图像上的性质
             }
             map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> image_other;
             m_buf_other.lock();
@@ -319,7 +323,7 @@ void process()
             }
             else
             {
-                ROS_DEBUG("KLT feature size: \033[1;36m%d\033[0m", feature_buf_other.size());
+                // std::cout << "feature size received from KLT: " << feature_buf_other.size() << std::endl;
                 auto img_msg_other = feature_buf_other.front();
                 feature_buf_other.pop();
                 m_buf_other.unlock();
@@ -338,7 +342,6 @@ void process()
                     double depth = img_msg_other->channels[5].values[i];
 
                     ROS_ASSERT(z == 1);
-                    // if (z == 1) continue; // 如果z==1，说明是无效点
                     Eigen::Matrix<double, 8, 1> xyz_uv_velocity_depth;
                     xyz_uv_velocity_depth << x, y, z, p_u, p_v, velocity_x, velocity_y, depth;
                     image_other[feature_id].emplace_back(camera_id, xyz_uv_velocity_depth); // 相机完整的跟踪信息
@@ -352,8 +355,8 @@ void process()
             m_odom.unlock();
 
             // 构建重投影误差进行优化
-            estimator.processImage(image, initialization_info, img_msg->header);
-            // estimator.processImage(image, image_other, initialization_info, img_msg->header);
+            // estimator.processImage(image, initialization_info, img_msg->header);
+            estimator.processImage(image, image_other, initialization_info, img_msg->header);
             // double whole_t = t_s.toc();
             // printStatistics(estimator, whole_t);
 
@@ -384,8 +387,8 @@ int main(int argc, char **argv)
     ROS_INFO("\033[1;32m----> Visual Odometry Estimator Started.\033[0m");
     ros::console::set_logger_level(ROSCONSOLE_DEFAULT_NAME, ros::console::levels::Warn);
 
-    readParameters(n);
-    estimator.setParameter();
+    readParameters(n); // 读参数
+    estimator.setParameter(); // 1、将设置的外参（IMU和相机）赋给f_manager；2、设置重投影置信度
 
     registerPub(n);
 
@@ -398,8 +401,8 @@ int main(int argc, char **argv)
 
     ros::Subscriber sub_imu = n.subscribe(IMU_TOPIC, 5000, imu_callback, ros::TransportHints().tcpNoDelay()); // 将IMU数据存储在imu_buf中
     ros::Subscriber sub_odom = n.subscribe("odometry/imu", 5000, odom_callback); // 激光里程计
-    ros::Subscriber sub_image = n.subscribe(PROJECT_NAME + "/vins/feature/feature", 1, feature_callback);   // 将feature_tracker_node发布的特征点信息存储在feature_buf中
-    ros::Subscriber sub_restart = n.subscribe(PROJECT_NAME + "/vins/feature/restart", 1, restart_callback); // 如果跟踪不好，需要重启
+    ros::Subscriber sub_image = n.subscribe(PROJECT_NAME + "/vins/feature/feature", 1, feature_callback);   // 前端视觉光流跟踪结果
+    ros::Subscriber sub_restart = n.subscribe(PROJECT_NAME + "/vins/feature/restart", 1, restart_callback); // 前端重启指令
     // ros::Subscriber sub_image_other = n.subscribe("/lvi_sam/vins/feature/feature_other", 1, feature_other_callback); // KLT传输
     ros::Subscriber sub_image_other = n.subscribe(PROJECT_NAME + "_klt/vins/feature/feature", 1, feature_other_callback); // KLT传输
     if (!USE_LIDAR)

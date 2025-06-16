@@ -15,7 +15,7 @@ using namespace std;
 
 struct SFMFeature
 {
-    bool state;
+    bool state; // 是否被三角化
     int id;
     vector<pair<int,Vector2d>> observation;
     double position[3];
@@ -33,9 +33,12 @@ struct ReprojectionError3D
 	{
 		T p[3];
 		ceres::QuaternionRotatePoint(camera_R, point, p);
+		// 这个其实就是Rcw*pw+tcw
 		p[0] += camera_T[0]; p[1] += camera_T[1]; p[2] += camera_T[2];
+		// 该相机坐标系下的3d点坐标p[0], p[1], p[2]，需要归一化
 		T xp = p[0] / p[2];
     	T yp = p[1] / p[2];
+		//重投影残差
     	residuals[0] = xp - T(observed_u);
     	residuals[1] = yp - T(observed_v);
     	return true;

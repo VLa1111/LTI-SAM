@@ -1347,6 +1347,7 @@ public:
         return true;
     }
 
+    // 添加激光里程计因子
     void addOdomFactor()
     {
         if (cloudKeyPoses3D->points.empty())
@@ -1370,6 +1371,7 @@ public:
         }
     }
 
+    // 添加GPS因子
     void addGPSFactor()
     {
         if (gpsQueue.empty())

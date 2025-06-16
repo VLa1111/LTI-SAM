@@ -26,16 +26,15 @@ bool ProjectionFactor::Evaluate(double const *const *parameters, double *residua
 
     Eigen::Vector3d Pj(parameters[1][0], parameters[1][1], parameters[1][2]);
     Eigen::Quaterniond Qj(parameters[1][6], parameters[1][3], parameters[1][4], parameters[1][5]);
-
+    // 相机和IMU的外参
     Eigen::Vector3d tic(parameters[2][0], parameters[2][1], parameters[2][2]);
     Eigen::Quaterniond qic(parameters[2][6], parameters[2][3], parameters[2][4], parameters[2][5]);
 
-    //pts_i 是i时刻归一化相机坐标系下的3D坐标
     //第i帧相机坐标系下的的逆深度
     double inv_dep_i = parameters[3][0];
-    //第i帧相机坐标系下的3D坐标
+    //地图点在i帧相机坐标系下3D坐标
     Eigen::Vector3d pts_camera_i = pts_i / inv_dep_i;
-    //第i帧IMU坐标系下的3D坐标
+    //转为第i帧IMU坐标系下的3D坐标
     Eigen::Vector3d pts_imu_i = qic * pts_camera_i + tic;
     //世界坐标系下的3D坐标
     Eigen::Vector3d pts_w = Qi * pts_imu_i + Pi;
@@ -48,13 +47,12 @@ bool ProjectionFactor::Evaluate(double const *const *parameters, double *residua
 #ifdef UNIT_SPHERE_ERROR 
     residual =  tangent_base * (pts_camera_j.normalized() - pts_j.normalized());
 #else
-    double dep_j = pts_camera_j.z();
-    residual = (pts_camera_j / dep_j).head<2>() - pts_j.head<2>();
+    double dep_j = pts_camera_j.z(); // 第j帧相机系下的深度
+    residual = (pts_camera_j / dep_j).head<2>() - pts_j.head<2>(); // 重投影残差
 #endif
 
     residual = sqrt_info * residual;
 
-    //reduce 表示残差residual对fci（pts_camera_j）的导数，同样根据不同的相机模型
     if (jacobians)
     {
         Eigen::Matrix3d Ri = Qi.toRotationMatrix();
@@ -73,15 +71,12 @@ bool ProjectionFactor::Evaluate(double const *const *parameters, double *residua
                      - x1 * x3 / pow(norm, 3),            - x2 * x3 / pow(norm, 3),            1.0 / norm - x3 * x3 / pow(norm, 3);
         reduce = tangent_base * norm_jaco;
 #else
-        reduce << 1. / dep_j, 0, -pts_camera_j(0) / (dep_j * dep_j),
+        reduce << 1. / dep_j, 0, -pts_camera_j(0) / (dep_j * dep_j), // 链式法则的第一步
             0, 1. / dep_j, -pts_camera_j(1) / (dep_j * dep_j);
 #endif
         reduce = sqrt_info * reduce;
-
-        // 残差项的Jacobian
-        // 先求fci对各项的Jacobian，然后用链式法则乘起来
-        // 对第i帧的位姿 pbi,qbi      2X7的矩阵 最后一项是0
-        if (jacobians[0])
+        // 对第i帧位姿的Jacobian
+        if (jacobians[0]) 
         {
             Eigen::Map<Eigen::Matrix<double, 2, 7, Eigen::RowMajor>> jacobian_pose_i(jacobians[0]);
 
@@ -89,7 +84,7 @@ bool ProjectionFactor::Evaluate(double const *const *parameters, double *residua
             jaco_i.leftCols<3>() = ric.transpose() * Rj.transpose();
             jaco_i.rightCols<3>() = ric.transpose() * Rj.transpose() * Ri * -Utility::skewSymmetric(pts_imu_i);
 
-            jacobian_pose_i.leftCols<6>() = reduce * jaco_i;
+            jacobian_pose_i.leftCols<6>() = reduce * jaco_i; // 链式法则
             jacobian_pose_i.rightCols<1>().setZero();
         }
         // 对第j帧的位姿 pbj,qbj

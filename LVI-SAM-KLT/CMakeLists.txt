@@ -13,7 +13,7 @@ add_definitions(-DSWITCH_MODE=0)
 ######################
 set(CMAKE_BUILD_TYPE "Release")
 set(CMAKE_CXX_FLAGS "-std=c++14")
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -Wall -g -pthread")
+set(CMAKE_CXX_FLAGS_RELEASE "-O0 -Wall -g -pthread")
 
 ######################
 ### Packages
@@ -35,6 +35,8 @@ find_package(catkin REQUIRED COMPONENTS
     # msg generation
     message_generation
 )
+
+set(OpenCV_DIR "/usr/lib/x86_64-linux-gnu/cmake/opencv4")
 
 find_package(OpenMP REQUIRED)
 find_package(PCL REQUIRED)

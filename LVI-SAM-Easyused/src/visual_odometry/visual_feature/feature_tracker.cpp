@@ -513,9 +513,9 @@ cv::Mat FeatureTracker::_enhance_thermal_image(const cv::Mat &image){
 
     cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE(2.0, cv::Size(8, 8));
     clahe->apply(image, enhanced);
-    cv::fastNlMeansDenoising(enhanced, denoised, 10, 7, 21);
-    return denoised;
-    // return enhanced;
+    // cv::fastNlMeansDenoising(enhanced, denoised, 10, 7, 21);
+    // return denoised;
+    return enhanced;
 }
 
 std::tuple<cv::Mat, cv::Mat, cv::Mat> FeatureTracker::_compute_gradient(const cv::Mat &image) {
@@ -629,7 +629,7 @@ void FeatureTracker::readImage_thermal_v2(const cv::Mat &_img, double _cur_time)
 {
     cv::Mat img;
     cv::Mat mag, ang, enhanced;
-    int grid_size = 20;
+    int grid_size = 5;
     int grad_thresh = 10;
     cv::Size winSize(20, 20); // 窗口大小
     int maxLevel = 3;
