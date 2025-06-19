@@ -70,8 +70,8 @@ void pubLatestOdometry(const Eigen::Vector3d &P, const Eigen::Quaterniond &Q,
     // imu odometry in camera frame
     nav_msgs::Odometry odometry;
     odometry.header = header;
-    odometry.header.frame_id = "vins_world";
-    odometry.child_frame_id = "vins_body";
+    odometry.header.frame_id = "vins_world"; // 参考坐标系
+    odometry.child_frame_id = "vins_body"; 
     odometry.pose.pose.position.x = P.x();
     odometry.pose.pose.position.y = P.y();
     odometry.pose.pose.position.z = P.z();
@@ -79,7 +79,7 @@ void pubLatestOdometry(const Eigen::Vector3d &P, const Eigen::Quaterniond &Q,
     odometry.pose.pose.orientation.y = Q.y();
     odometry.pose.pose.orientation.z = Q.z();
     odometry.pose.pose.orientation.w = Q.w();
-    odometry.twist.twist.linear.x = V.x();
+    odometry.twist.twist.linear.x = V.x(); // 线速度
     odometry.twist.twist.linear.y = V.y();
     odometry.twist.twist.linear.z = V.z();
     pub_latest_odometry.publish(odometry);

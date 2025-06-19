@@ -293,12 +293,12 @@ void process()
 
             // 2. VINS Optimization
             // TicToc t_s;
-            map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> image;
+            map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> image; // 存储各个特征点在图像上的性质
             for (unsigned int i = 0; i < img_msg->points.size(); i++) // 遍历前端光流跟踪的结果
             {
                 int v = img_msg->channels[0].values[i] + 0.5; // 特征点的id
-                int feature_id = v / NUM_OF_CAM;
-                int camera_id = v % NUM_OF_CAM;
+                int feature_id = v / NUM_OF_CAM; // 单目下为特征点的id
+                int camera_id = v % NUM_OF_CAM; // 单目为0
                 double x = img_msg->points[i].x;
                 double y = img_msg->points[i].y;
                 double z = img_msg->points[i].z;

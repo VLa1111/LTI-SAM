@@ -726,6 +726,7 @@ void Estimator::vector2double()
 
 void Estimator::double2vector()
 {
+    // 取出优化前的第一帧位姿
     Vector3d origin_R0 = Utility::R2ypr(Rs[0]);
     Vector3d origin_P0 = Ps[0];
 
@@ -735,13 +736,17 @@ void Estimator::double2vector()
         origin_P0 = last_P0;
         failure_occur = 0;
     }
+    // 优化后的第一帧位姿
     Vector3d origin_R00 = Utility::R2ypr(Quaterniond(para_Pose[0][6],
                                                       para_Pose[0][3],
                                                       para_Pose[0][4],
                                                       para_Pose[0][5]).toRotationMatrix());
+    // yaw角差
     double y_diff = origin_R0.x() - origin_R00.x();
-    //TODO
+    //TODO：要补偿回去的
+    // 因为这些都只是帧间约束，因此只是相对位姿估计的准，所以需要固定住第一帧，保证绝对位置
     Matrix3d rot_diff = Utility::ypr2R(Vector3d(y_diff, 0, 0));
+    // 接近万象节死锁
     if (abs(abs(origin_R0.y()) - 90) < 1.0 || abs(abs(origin_R00.y()) - 90) < 1.0)
     {
         ROS_DEBUG("euler singular point!");
