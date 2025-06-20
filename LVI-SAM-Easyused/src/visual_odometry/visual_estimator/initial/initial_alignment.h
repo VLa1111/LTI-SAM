@@ -48,6 +48,29 @@ class ImageFrame
             // Gravity
             gravity = _lidar_initialization_info[17];
         };
+        // 添加拷贝构造函数
+        ImageFrame(const ImageFrame &other) : points(other.points),
+                                              t(other.t),
+                                              is_key_frame(other.is_key_frame),
+                                              reset_id(other.reset_id),
+                                              T(other.T),
+                                              R(other.R),
+                                              V(other.V),
+                                              Ba(other.Ba),
+                                              Bg(other.Bg),
+                                              gravity(other.gravity)
+        {
+            // 深拷贝 pre_integration 指针
+            if (other.pre_integration != nullptr)
+                pre_integration = new IntegrationBase(*other.pre_integration);
+            else
+                pre_integration = nullptr;
+        }
+
+        // 添加析构函数
+        ~ImageFrame()
+        {
+        }
 
         map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>> > > points; // 视觉信息
         double t;

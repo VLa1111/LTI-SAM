@@ -130,6 +130,9 @@ class Estimator
     map<double, ImageFrame> all_image_frame;
     map<double, ImageFrame> all_image_frame_other;
     map<double, ImageFrame> all_image_frame_temp;
+
+    map<double, ImageFrame>::iterator last_pointer;
+
     IntegrationBase *tmp_pre_integration;
 
     int failureCount;

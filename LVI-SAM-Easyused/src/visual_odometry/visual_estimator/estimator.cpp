@@ -3,6 +3,7 @@
 Estimator::Estimator(): f_manager{Rs}, f_manager_other{Rs}
 {
     failureCount = -1;
+    last_pointer = all_image_frame.begin();
     clearState();
 }
 
@@ -250,13 +251,18 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     all_image_frame_temp.insert(make_pair(header.stamp.toSec(), imageframe_other));
 
     for (auto &it : all_image_frame) {
+        double timeStamp = it.first;
         auto it_image = all_image_frame_temp.find(it.first);
+        // auto it_image = find_if(last_pointer, all_image_frame_temp.end(), [timeStamp](const pair<double, ImageFrame> &it) 
+        //                   {return it.first == timeStamp;});
+        // last_pointer = it_image;
         if (it_image != all_image_frame_temp.end()) {
-            
-            all_image_frame_other.insert(make_pair(it.first, it_image->second));
+            // ImageFrame copy_frame = it_image->second;
+            // all_image_frame_other.insert(make_pair(it.first, copy_frame));
+            all_image_frame_other[it_image->first] = it_image->second;
         }
     }
-
+    f_manager_other.clearState();
     for (auto &it : all_image_frame_other) {
         f_manager_other.FeatureManagerRebuild(frame_count, it.second.points, td);
     }
@@ -963,13 +969,6 @@ void Estimator::optimization()
         int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
         // 特征点在第一次观测到的帧中的归一化坐标
         Vector3d pts_i = it_per_id.feature_per_frame[0].point;
-        // if (std::isnan(pts_i[0]) || std::isnan(pts_i[1]) || std::isnan(pts_i[2]) ||
-        //     std::isinf(pts_i[0]) || std::isinf(pts_i[1]) || std::isinf(pts_i[2]))
-        // {
-        //     std::cout << "check nan/inf -> pts_i[0]: " << pts_i[0] << std::endl;
-        //     std::cout << "check nan/inf -> pts_i[1]: " << pts_i[1] << std::endl;
-        //     std::cout << "check nan/inf -> pts_i[2]: " << pts_i[2] << std::endl;
-        // }
 
         // 遍历所有看到这个地图点的帧
         for (auto &it_per_frame : it_per_id.feature_per_frame) 
@@ -981,13 +980,6 @@ void Estimator::optimization()
             }
             //取出在另一帧的归一化坐标
             Vector3d pts_j = it_per_frame.point; 
-            // if (std::isnan(pts_j[0]) || std::isnan(pts_j[1]) || std::isnan(pts_j[2]) ||
-            //     std::isinf(pts_j[0]) || std::isinf(pts_j[1]) || std::isinf(pts_j[2]))
-            // {
-            //     std::cout << "check nan/inf -> pts_j[0]: " << pts_j[0] << std::endl;
-            //     std::cout << "check nan/inf -> pts_j[1]: " << pts_j[1] << std::endl;
-            //     std::cout << "check nan/inf -> pts_j[2]: " << pts_j[2] << std::endl;
-            // }
 
             if (ESTIMATE_TD)
             {

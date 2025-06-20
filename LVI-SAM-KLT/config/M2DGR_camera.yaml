@@ -1,15 +1,16 @@
 %YAML:1.0
 
 # Project
-project_name: "lvi_sam_klt"
+project_name: "lvi_sam"
 
 #common parameters
 imu_topic: "/handsfree/imu"
+# image_topic: "/canny_edge_merge_img"
 # image_topic: "/camera/color/image_raw"
+# image_topic: "/thermal_image_raw"
 image_topic: "/thermal_image_mono"
 point_cloud_topic: "lvi_sam/lidar/deskew/cloud_deskewed"
-HalfPatchSize: 5
-ThresholdOfPredictNewKeyPoint: 1.0
+
 # Lidar Params
 use_lidar: 1                     # whether use depth info from lidar or not
 lidar_skip: 3                    # skip this amount of scans
@@ -22,7 +23,6 @@ camera_name: camera
 # Mono camera config
 image_width: 640
 image_height: 512
-image_fps: 15
 distortion_parameters:
    k1: -0.436107594318055
    k2: 0.166413618922992
@@ -40,8 +40,12 @@ acc_n: 1.2820343288774358e-01          # accelerometer measurement noise standar
 gyr_n: 2.1309311394972831e-02        # gyroscope measurement noise standard deviation.     #0.05
 acc_w: 1.3677912958097768e-02        # accelerometer bias random work noise standard deviation.  #0.02
 gyr_w: 3.6603917782528627e-04      # gyroscope bias random work noise standard deviation.     #4.0e-5
+# acc_n: 3.7686306102624571e-02         # accelerometer measurement noise standard deviation. #0.2
+# gyr_n: 2.3417543020438883e-03        # gyroscope measurement noise standard deviation.     #0.05
+# acc_w: 1.1416642385952368e-03        # accelerometer bias random work noise standard deviation.  #0.02
+# gyr_w: 1.4428407712885209e-05      # gyroscope bias random work noise standard deviation.     #4.0e-5
 g_norm: 9.805       # gravity magnitude
-imu_FPS: 135.0   # imu frequency (Hz)
+
 
 # Extrinsic parameter between IMU and Camera.
 estimate_extrinsic: 0   # 0  Have an accurate extrinsic parameters. We will trust the following imu^R_cam, imu^T_cam, don't change it.
@@ -60,20 +64,18 @@ extrinsicTranslation: !!opencv-matrix
    rows: 3
    cols: 1
    dt: d
-   data: [0.57711, -0.17012, 0.83333]
+   data: [0.57711, 0.17012, 0.83333]
 
 
 #feature traker paprameters
-max_cnt: 150            # max feature number in feature tracking
+# max_cnt: 150            # max feature number in feature tracking
+max_cnt: 600            # max feature number in feature tracking
 min_dist: 20            # min distance between two features 
 freq: 20                # frequence (Hz) of publish tracking result. At least 10Hz for good estimation. If set 0, the frequence will be same as raw image 
-F_threshold: 1.0        # Fundamental ransac threshold (pixel)
-H_threshold: 1.0        # Homography ransac threshold (pixel)
+F_threshold: 1.0        # ransac threshold (pixel)
 show_track: 0           # publish tracking image as topic
-equalize: 1             # if image is too dark or light, trun on equalize to find enough features
+equalize: 0             # if image is too dark or light, trun on equalize to find enough features // CLAHE开关
 fisheye: 0              # if using fisheye, trun on it. A circle mask will be loaded to remove edge noisy points
-
-OpticalFlowThreshold: 150
 
 #optimization parameters
 max_solver_time: 0.04   # max solver itration time (ms), to guarantee real time

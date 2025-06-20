@@ -529,18 +529,19 @@ void Frame::SetPredictKeyPointsAndMask()
 {
     updateTrackCnt();
     // ROS_INFO("3.4 after reduce, ids: %d", ids.size());
-    int half_path_size = 7;
+    // int half_path_size = 7;
+    int half_path_size = 10;
     int cnt = 0;
-    cv::Mat roi = cv::Mat::zeros(half_path_size*2, half_path_size*2, CV_8UC1);
+    cv::Mat roi = cv::Mat::zeros(half_path_size*2, half_path_size*2, CV_8UC1); // 全黑，禁止在该小区域内提取新特征点
     for (size_t i = 0, iend = mvStatus.size(); i < iend; ++i)
     {
-        if(!mvStatus[i])
+        if(!mvStatus[i]) // 当前帧中第 i 个特征点的状态，判断该点是否有效
             continue;
 
-        cv::Point2f pt_pred = mvPtPredict[i];
+        cv::Point2f pt_pred = mvPtPredict[i]; // 该特征点在当前帧中的预测位置（像素坐标）
         cv::Point2f pt_pred_un = mvPtPredictUn[i];
         cv::Point2f pt_pred_normal;
-        pt_pred_normal.x = (pt_pred_un.x - mcx) * mfx_inv;
+        pt_pred_normal.x = (pt_pred_un.x - mcx) * mfx_inv; // 该特征点在当前帧中的归一化坐标
         pt_pred_normal.y = (pt_pred_un.y - mcy) * mfy_inv;
 
         // set predicted points to mvKeys and mvKeysUn
@@ -563,7 +564,16 @@ void Frame::SetPredictKeyPointsAndMask()
         int _x = std::min(std::max(0, int(pt_pred_un.x) - half_path_size), mpCameraParams->width - roi.cols);
         int _y = std::min(std::max(0, int(pt_pred_un.y) - half_path_size), mpCameraParams->height - roi.rows);
         cv::Rect roi_rect = cv::Rect(_x, _y, roi.cols, roi.rows);
-        roi.copyTo(mMask(roi_rect));
+        cv::circle(mMask, pt_pred_un, MIN_DIST, 0, -1);  
+        // roi.copyTo(mMask(roi_rect));
+
+        // if ( mask.at<uchar>(it.second.first) == 255)
+        // {
+        //     forw_pts.push_back(it.second.first);
+        //     ids.push_back(it.second.second);
+        //     track_cnt.push_back(it.first);
+        //     cv::circle(mask, it.second.first, MIN_DIST, 0, -1);
+        // }
     }
 }
 
@@ -590,8 +600,10 @@ void Frame::DetectKeyPoints()
         // 3. 使用 cv::goodFeaturesToTrack 检测新特征点
         int block_size = 3;
         double min_distance = 20;
+        // double min_distance = 100;
         double quality_level = 0.01;
-        cv::goodFeaturesToTrack(mGray, corners_un, n_new, quality_level, min_distance, mMask, block_size, true, 0.04);
+        // cv::goodFeaturesToTrack(mGray, corners_un, n_new, quality_level, min_distance, mMask, block_size, true, 0.04);
+        cv::goodFeaturesToTrack(mGray, corners_un, n_new, quality_level, min_distance, mMask);
 
 
         std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();    // start timer

@@ -44,6 +44,7 @@ int FeatureManager::getFeatureCount()
 
 bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image, double td)
 {
+    int cnt = 0;
     ROS_DEBUG("input feature: %d", (int)image.size()); // 特征点数量 
     ROS_DEBUG("num of feature: %d", getFeatureCount()); 
     double parallax_sum = 0;//总视差
@@ -66,12 +67,14 @@ bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vec
             // 在特征管理器中，新创建一个特征点Id，这里的frame_count是该特征点在滑窗中的位置，作为这个特征点的起始位置
             feature.push_back(FeaturePerId(feature_id, frame_count, f_per_fra.depth));
             feature.back().feature_per_frame.push_back(f_per_fra);
+            cnt++;
         }
         // 若是FeaturePerId中已有的特征点，则在对应的组织下面增加一个帧属性
         else if (it->feature_id == feature_id)
         {
             // this feature in the image has been observed before
             it->feature_per_frame.push_back(f_per_fra);
+            cnt++;
             last_track_num++; // 此帧有多少相同特征点被跟踪
             // sometimes the feature is first observed without depth 
             // (initialize initial feature depth with current image depth is not exactly accurate if camera moves very fast, then lines bebow can be commented out)
@@ -83,6 +86,8 @@ bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vec
             }
         }
     }
+
+    ROS_WARN("input feature_per_frame: %d", cnt);
 
     // 2. 追踪次数小于20或者窗口内帧的数目小于2，是关键帧
     if (frame_count < 2 || last_track_num < 20)
@@ -113,6 +118,7 @@ bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vec
 
 bool FeatureManager::FeatureManagerRebuild(int frame_count, const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image, double td)
 {
+    int cnt = 0;
     for (auto &id_pts : image)
     {
         // std::cout << id_pts.second[0].second << endl;
@@ -128,11 +134,13 @@ bool FeatureManager::FeatureManagerRebuild(int frame_count, const map<int, vecto
             // this feature in the image is observed for the first time, create a new feature object
             feature.push_back(FeaturePerId(feature_id, frame_count, f_per_fra.depth));
             feature.back().feature_per_frame.push_back(f_per_fra);
+            cnt++;
         }
         else if (it->feature_id == feature_id)
         {
             // this feature in the image has been observed before
             it->feature_per_frame.push_back(f_per_fra);
+            cnt++;
             // sometimes the feature is first observed without depth 
             // (initialize initial feature depth with current image depth is not exactly accurate if camera moves very fast, then lines bebow can be commented out)
             if (f_per_fra.depth > 0 && it->lidar_depth_flag == false)
@@ -143,6 +151,7 @@ bool FeatureManager::FeatureManagerRebuild(int frame_count, const map<int, vecto
             }
         }
     }
+    ROS_DEBUG("input feature_per_frame: %d", cnt);
     return true;
 }
 
