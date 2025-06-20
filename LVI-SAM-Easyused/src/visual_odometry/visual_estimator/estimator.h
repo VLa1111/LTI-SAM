@@ -97,7 +97,6 @@ class Estimator
     vector<Vector3d> angular_velocity_buf[(WINDOW_SIZE + 1)];
 
     int frame_count;
-    int frame_count_other;
     int sum_of_outlier, sum_of_back, sum_of_front, sum_of_invalid;
 
     FeatureManager f_manager;
@@ -130,6 +129,7 @@ class Estimator
 
     map<double, ImageFrame> all_image_frame;
     map<double, ImageFrame> all_image_frame_other;
+    map<double, ImageFrame> all_image_frame_temp;
     IntegrationBase *tmp_pre_integration;
 
     int failureCount;

@@ -76,6 +76,7 @@ void Estimator::clearState()
     last_marginalization_parameter_blocks.clear();
 
     f_manager.clearState();
+    f_manager_other.clearState();
 
     failure_occur = 0;
 }
@@ -234,17 +235,11 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
         // 否则移除上一帧
         marginalization_flag = MARGIN_SECOND_NEW;
 
-    if (f_manager_other.addFeatureCheckParallax(frame_count_other, image_other, td)) // 检查视差，若视差大则添加为关键帧 
-        marginalization_flag = MARGIN_OLD; // 边缘化最老的帧
-    else
-        marginalization_flag = MARGIN_SECOND_NEW;
-
     // Marginalize old imgs if lidar odometry available for initialization
     if (solver_flag == INITIAL && lidar_initialization_info[0] >= 0)
         marginalization_flag = MARGIN_OLD;
 
     Headers[frame_count] = header;
-    Headers[frame_count_other] = header;
 
     // 构造量测量帧（图像数据、LIO数据、预计分）
     ImageFrame imageframe(image, lidar_initialization_info, header.stamp.toSec()); // 图像（前段跟踪信息+LIDAR初始值）
@@ -252,8 +247,20 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     imageframe.pre_integration = tmp_pre_integration; // 图像的IMU预计分结果
     imageframe_other.pre_integration = tmp_pre_integration; 
     all_image_frame.insert(make_pair(header.stamp.toSec(), imageframe));
-    all_image_frame_other.insert(make_pair(header.stamp.toSec(), imageframe_other));
-    
+    all_image_frame_temp.insert(make_pair(header.stamp.toSec(), imageframe_other));
+
+    for (auto &it : all_image_frame) {
+        auto it_image = all_image_frame_temp.find(it.first);
+        if (it_image != all_image_frame_temp.end()) {
+            
+            all_image_frame_other.insert(make_pair(it.first, it_image->second));
+        }
+    }
+
+    for (auto &it : all_image_frame_other) {
+        f_manager_other.FeatureManagerRebuild(frame_count, it.second.points, td);
+    }
+
     tmp_pre_integration = new IntegrationBase{acc_0, gyr_0, Bas[frame_count], Bgs[frame_count]}; 
 
     // step 2 外参初始化
@@ -281,7 +288,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     if (solver_flag == INITIAL)
     {
         // 填满滑动窗口，满了才能初始化
-        if (frame_count == WINDOW_SIZE && frame_count_other == WINDOW_SIZE)
+        if (frame_count == WINDOW_SIZE)
         {
             bool result = false;
             // 外参标定成功，且距离上次初始化时间超过0.1s
@@ -312,7 +319,6 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
         }
         else {
             frame_count++;
-            frame_count_other++;
         }
     }
     else
@@ -391,9 +397,14 @@ bool Estimator:: initialStructure()
 
             // reset all features
             VectorXd dep = f_manager.getDepthVector();
+            VectorXd dep_other = f_manager_other.getDepthVector();
             for (int i = 0; i < dep.size(); i++)
                 dep[i] = -1;
             f_manager.clearDepth(dep);
+
+            for (int i = 0; i < dep_other.size(); i++)
+                dep_other[i] = -1;
+            f_manager_other.clearDepth(dep_other);
 
             // triangulate all features
             Vector3d TIC_TMP[NUM_OF_CAM];
@@ -401,8 +412,9 @@ bool Estimator:: initialStructure()
                 TIC_TMP[i].setZero();
             ric[0] = RIC[0];
             f_manager.setRic(ric);
+            f_manager_other.setRic(ric);
             f_manager.triangulate(Ps, &(TIC_TMP[0]), &(RIC[0]));
-
+            f_manager_other.triangulate(Ps, &(TIC_TMP[0]), &(RIC[0]));
             return true;
         }
     }
@@ -577,10 +589,14 @@ bool Estimator::visualInitialAlign()
 
     // reset all depth to -1
     VectorXd dep = f_manager.getDepthVector();
+    VectorXd dep_other = f_manager_other.getDepthVector();
     for (int i = 0; i < dep.size(); i++)
         dep[i] = -1;
     f_manager.clearDepth(dep);
 
+    for (int i = 0; i < dep_other.size(); i++)
+        dep_other[i] = -1;
+    f_manager_other.clearDepth(dep_other);
     //triangulat on cam pose , no tic
     Vector3d TIC_TMP[NUM_OF_CAM];
     for(int i = 0; i < NUM_OF_CAM; i++)
@@ -588,8 +604,10 @@ bool Estimator::visualInitialAlign()
     ric[0] = RIC[0];
     f_manager.setRic(ric);
     f_manager.triangulate(Ps, &(TIC_TMP[0]), &(RIC[0]));
+    f_manager_other.setRic(ric);
+    f_manager_other.triangulate(Ps, &(TIC_TMP[0]), &(RIC[0]));
 
-    double s = (x.tail<1>())(0);
+    double s = (x.tail<1>())(0); // TODO : s计算需要改吗
     for (int i = 0; i <= WINDOW_SIZE; i++)
     {
         pre_integrations[i]->repropagate(Vector3d::Zero(), Bgs[i]);
@@ -607,6 +625,14 @@ bool Estimator::visualInitialAlign()
         }
     }
     for (auto &it_per_id : f_manager.feature)
+    {
+        it_per_id.used_num = it_per_id.feature_per_frame.size();
+        if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
+            continue;
+        it_per_id.estimated_depth *= s;
+    }
+
+    for (auto &it_per_id : f_manager_other.feature)
     {
         it_per_id.used_num = it_per_id.feature_per_frame.size();
         if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
@@ -719,11 +745,11 @@ void Estimator::vector2double()
     // 特征点逆深度
     VectorXd dep = f_manager.getDepthVector();
     VectorXd dep_other = f_manager_other.getDepthVector();
-    int i = 0;
+    int i = 0, j = 0;
     for (; i < f_manager.getFeatureCount(); i++)
         para_Feature[i][0] = dep(i);
-    for (; i < f_manager_other.getFeatureCount(); i++)
-        para_Feature[i][0] = dep_other(i);
+    for (; j < f_manager_other.getFeatureCount(); j++)
+        para_Feature[j+f_manager.getFeatureCount()][0] = dep_other(j);
     // 传感器时间同步
     if (ESTIMATE_TD)
         para_Td[0][0] = td;
@@ -795,9 +821,15 @@ void Estimator::double2vector()
     }
 
     VectorXd dep = f_manager.getDepthVector();
+    VectorXd dep_other = f_manager_other.getDepthVector();
     for (int i = 0; i < f_manager.getFeatureCount(); i++)
         dep(i) = para_Feature[i][0];
     f_manager.setDepth(dep);
+
+    for (int i = 0; i < f_manager_other.getFeatureCount(); i++)
+        dep_other(i) = para_Feature[f_manager.getFeatureCount() + i][0];
+    f_manager_other.setDepth(dep_other);
+
     if (ESTIMATE_TD)
         td = para_Td[0][0];
 }
@@ -807,6 +839,11 @@ bool Estimator::failureDetection()
     if (f_manager.last_track_num < 2) // 地图点是否正常
     {
         ROS_ERROR("VINS little feature %d!", f_manager.last_track_num);
+        //return true;
+    }
+    if (f_manager_other.last_track_num < 2) // 地图点是否正常
+    {
+        ROS_ERROR("VINS KLT little feature %d!", f_manager_other.last_track_num);
         //return true;
     }
     if (Bas[WINDOW_SIZE].norm() > 2.5) // 零偏是否正常
@@ -976,13 +1013,14 @@ void Estimator::optimization()
         }
     }
     // Robust_KLT传送过来的
+    int KLT_index = f_manager.getFeatureCount() - 1;
     for (auto &it_per_id : f_manager_other.feature)
     {
         it_per_id.used_num = it_per_id.feature_per_frame.size();
         if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
             continue;
  
-        ++feature_index;
+        ++KLT_index;
 
         int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
         
@@ -1001,21 +1039,21 @@ void Estimator::optimization()
                 ProjectionTdFactor *f_td = new ProjectionTdFactor(pts_i, pts_j, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocity,
                                                                  it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td,
                                                                  it_per_id.feature_per_frame[0].uv.y(), it_per_frame.uv.y());
-                problem.AddResidualBlock(f_td, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]);
+                problem.AddResidualBlock(f_td, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[KLT_index], para_Td[0]);
                 
                 // depth is obtained from lidar, skip optimizing it
                 if (it_per_id.lidar_depth_flag == true)
-                    problem.SetParameterBlockConstant(para_Feature[feature_index]);
+                    problem.SetParameterBlockConstant(para_Feature[KLT_index]);
             }
             else
             {
                 ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j);
-                assert(imu_j <= WINDOW_SIZE);
-                problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]);
+                ROS_ASSERT(imu_j <= WINDOW_SIZE);
+                problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[KLT_index]);
 
                 // depth is obtained from lidar, skip optimizing it
                 if (it_per_id.lidar_depth_flag == true)
-                    problem.SetParameterBlockConstant(para_Feature[feature_index]);
+                    problem.SetParameterBlockConstant(para_Feature[KLT_index]);
             }
             f_m_cnt++;
         }
@@ -1079,6 +1117,7 @@ void Estimator::optimization()
         }
         // 视觉重投影约束
         {
+            // 主特征管理器
             int feature_index = -1;
             for (auto &it_per_id : f_manager.feature)
             {
@@ -1117,6 +1156,50 @@ void Estimator::optimization()
                         ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f, loss_function,
                                                                                        vector<double *>{para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]},
                                                                                        vector<int>{0, 3});
+                        marginalization_info->addResidualBlockInfo(residual_block_info);
+                    }
+                }
+            }
+
+            // 
+            int KLT_index = f_manager.getFeatureCount() - 1;
+            for (auto &it_per_id : f_manager_other.feature)
+            {
+                it_per_id.used_num = it_per_id.feature_per_frame.size();
+                if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
+                    continue;
+
+                ++KLT_index;
+
+                int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
+                if (imu_i != 0)
+                    continue;
+
+                Vector3d pts_i = it_per_id.feature_per_frame[0].point;
+
+                for (auto &it_per_frame : it_per_id.feature_per_frame)
+                {
+                    imu_j++;
+                    if (imu_i == imu_j)
+                        continue;
+
+                    Vector3d pts_j = it_per_frame.point;
+                    if (ESTIMATE_TD)
+                    {
+                        ProjectionTdFactor *f_td = new ProjectionTdFactor(pts_i, pts_j, it_per_id.feature_per_frame[0].velocity, it_per_frame.velocity,
+                                                                          it_per_id.feature_per_frame[0].cur_td, it_per_frame.cur_td,
+                                                                          it_per_id.feature_per_frame[0].uv.y(), it_per_frame.uv.y());
+                        ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f_td, loss_function,
+                                                                                        vector<double *>{para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[KLT_index], para_Td[0]},
+                                                                                        vector<int>{0, 3}); 
+                        marginalization_info->addResidualBlockInfo(residual_block_info);
+                    }
+                    else
+                    {
+                        ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j);
+                        ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f, loss_function,
+                                                                                       vector<double *>{para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]},
+                                                                                       vector<int>{0, 3}); // TODO: 可能有问题 这里第0帧和地图点被边缘化
                         marginalization_info->addResidualBlockInfo(residual_block_info);
                     }
                 }
@@ -1268,19 +1351,34 @@ void Estimator::slideWindow()
             if (true || solver_flag == INITIAL)
             {
                 map<double, ImageFrame>::iterator it_0;
+                map<double, ImageFrame>::iterator it_0_other;
                 it_0 = all_image_frame.find(t_0);
+                it_0_other = all_image_frame_other.find(t_0);
                 delete it_0->second.pre_integration;
+                if (it_0_other == all_image_frame_other.end())
+                {
+                    ROS_ERROR("all_image_frame_other not find t_0 %f", t_0);
+                    return;
+                }
+                delete it_0_other->second.pre_integration;
                 it_0->second.pre_integration = nullptr;
- 
+                it_0_other->second.pre_integration = nullptr;
                 for (map<double, ImageFrame>::iterator it = all_image_frame.begin(); it != it_0; ++it)
                 {
                     if (it->second.pre_integration)
                         delete it->second.pre_integration;
                     it->second.pre_integration = NULL;
                 }
-
+                for (map<double, ImageFrame>::iterator it = all_image_frame_other.begin(); it != it_0_other; ++it)
+                {
+                    if (it->second.pre_integration)
+                        delete it->second.pre_integration;
+                    it->second.pre_integration = NULL;
+                }
                 all_image_frame.erase(all_image_frame.begin(), it_0);
                 all_image_frame.erase(t_0);
+                all_image_frame_other.erase(all_image_frame_other.begin(), it_0_other);
+                all_image_frame_other.erase(t_0);
 
             }
             slideWindowOld(); // 管理f_manager，并进行深度的转化
@@ -1329,6 +1427,7 @@ void Estimator::slideWindowNew()
 {
     sum_of_front++;
     f_manager.removeFront(frame_count);
+    f_manager_other.removeFront(frame_count);
 }
 // real marginalization is removed in solve_ceres()
 // 由于地图点是绑定在第一个看到他的位姿上的，因此需要对被移除的帧看到的地图点进行解绑，以及每个地图点的首歌观测帧id减1
@@ -1347,7 +1446,9 @@ void Estimator::slideWindowOld()
         P0 = back_P0 + back_R0 * tic[0]; // 被移除帧的位置
         P1 = Ps[0] + Rs[0] * tic[0]; // 当前最老帧的位置
         f_manager.removeBackShiftDepth(R0, P0, R1, P1);
+        f_manager_other.removeBackShiftDepth(R0, P0, R1, P1);
     }
     else
         f_manager.removeBack(); // 这个还没有初始化成功，因此不进行地图点新的深度计算，直接删除
+        f_manager_other.removeBack();
 }

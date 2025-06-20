@@ -111,6 +111,41 @@ bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vec
     }
 }
 
+bool FeatureManager::FeatureManagerRebuild(int frame_count, const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image, double td)
+{
+    for (auto &id_pts : image)
+    {
+        // std::cout << id_pts.second[0].second << endl;
+        FeaturePerFrame f_per_fra(id_pts.second[0].second, td);
+
+        // find feature id in the feature bucket
+        int feature_id = id_pts.first;
+        auto it = find_if(feature.begin(), feature.end(), [feature_id](const FeaturePerId &it)
+                          {return it.feature_id == feature_id;});
+
+        if (it == feature.end())
+        {
+            // this feature in the image is observed for the first time, create a new feature object
+            feature.push_back(FeaturePerId(feature_id, frame_count, f_per_fra.depth));
+            feature.back().feature_per_frame.push_back(f_per_fra);
+        }
+        else if (it->feature_id == feature_id)
+        {
+            // this feature in the image has been observed before
+            it->feature_per_frame.push_back(f_per_fra);
+            // sometimes the feature is first observed without depth 
+            // (initialize initial feature depth with current image depth is not exactly accurate if camera moves very fast, then lines bebow can be commented out)
+            if (f_per_fra.depth > 0 && it->lidar_depth_flag == false)
+            {
+                it->estimated_depth = f_per_fra.depth;
+                it->lidar_depth_flag = true;
+                it->feature_per_frame[0].depth = f_per_fra.depth;
+            }
+        }
+    }
+    return true;
+}
+
 void FeatureManager::debugShow()
 {
     ROS_DEBUG("debug show");
