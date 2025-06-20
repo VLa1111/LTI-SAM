@@ -34,13 +34,13 @@ bool ProjectionFactor::Evaluate(double const *const *parameters, double *residua
     double inv_dep_i = parameters[3][0];
     //地图点在i帧相机坐标系下3D坐标
     Eigen::Vector3d pts_camera_i = pts_i / inv_dep_i;
-    //转为第i帧IMU坐标系下的3D坐标
+    //转为第i帧IMU坐标系下
     Eigen::Vector3d pts_imu_i = qic * pts_camera_i + tic;
-    //世界坐标系下的3D坐标
+    //转到世界坐标系下
     Eigen::Vector3d pts_w = Qi * pts_imu_i + Pi;
-    //第j帧imu坐标系下的3D坐标
+    //第j帧imu坐标系下
     Eigen::Vector3d pts_imu_j = Qj.inverse() * (pts_w - Pj);
-    //第j帧相机坐标系下的3D坐标
+    //第j帧相机坐标系下
     Eigen::Vector3d pts_camera_j = qic.inverse() * (pts_imu_j - tic);
     Eigen::Map<Eigen::Vector2d> residual(residuals);
 
@@ -48,7 +48,7 @@ bool ProjectionFactor::Evaluate(double const *const *parameters, double *residua
     residual =  tangent_base * (pts_camera_j.normalized() - pts_j.normalized());
 #else
     double dep_j = pts_camera_j.z(); // 第j帧相机系下的深度
-    residual = (pts_camera_j / dep_j).head<2>() - pts_j.head<2>(); // 重投影残差
+    residual = (pts_camera_j / dep_j).head<2>() - pts_j.head<2>(); // 重投影残差（归一化坐标系）
 #endif
 
     residual = sqrt_info * residual;

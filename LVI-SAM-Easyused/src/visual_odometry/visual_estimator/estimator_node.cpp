@@ -374,7 +374,7 @@ void process()
         m_buf.lock();
         m_state.lock();
         if (estimator.solver_flag == Estimator::SolverFlag::NON_LINEAR)
-            update();
+            update(); // 用更新后的VIO结果跟新IMU对应的位姿
         m_state.unlock();
         m_buf.unlock();
     }

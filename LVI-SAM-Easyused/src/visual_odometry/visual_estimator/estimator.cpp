@@ -294,14 +294,17 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
             if(result)
             {
                 solver_flag = NON_LINEAR;
-                solveOdometry(); // VIO后端核心：优化
+                // step 1:VIO后端核心：优化
+                solveOdometry(); 
+                // step 2:滑动窗口
                 slideWindow();
+                // step 3:移除无效地图点
                 f_manager.removeFailures();
                 f_manager_other.removeFailures();
                 // ROS_INFO("Initialization finish!");
-                last_R = Rs[WINDOW_SIZE];
+                last_R = Rs[WINDOW_SIZE]; // 滑动窗口中最新的位姿
                 last_P = Ps[WINDOW_SIZE];
-                last_R0 = Rs[0];
+                last_R0 = Rs[0]; // 滑动窗口中最早的位姿
                 last_P0 = Ps[0];
             }
             else
@@ -316,6 +319,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
     {
         solveOdometry(); // VIO后端核心：优化
 
+        // 检查VIO是否正常
         if (failureDetection())
         {
             ROS_ERROR("VINS failure detection!");
@@ -331,6 +335,7 @@ void Estimator::processImage(const map<int, vector<pair<int, Eigen::Matrix<doubl
         f_manager_other.removeFailures();
 
         // prepare output of VINS
+        // 给可视化用的
         key_poses.clear();
         for (int i = 0; i <= WINDOW_SIZE; i++)
             key_poses.push_back(Ps[i]);
@@ -799,12 +804,12 @@ void Estimator::double2vector()
 
 bool Estimator::failureDetection()
 {
-    if (f_manager.last_track_num < 2)
+    if (f_manager.last_track_num < 2) // 地图点是否正常
     {
         ROS_ERROR("VINS little feature %d!", f_manager.last_track_num);
         //return true;
     }
-    if (Bas[WINDOW_SIZE].norm() > 2.5)
+    if (Bas[WINDOW_SIZE].norm() > 2.5) // 零偏是否正常
     {
         ROS_ERROR("VINS big IMU acc bias estimation %f, restart estimator!", Bas[WINDOW_SIZE].norm());
         return true;
@@ -819,8 +824,8 @@ bool Estimator::failureDetection()
         ROS_ERROR("VINS big speed %f, restart estimator!", Vs[WINDOW_SIZE].norm());
         return true;
     }
-    Vector3d tmp_P = Ps[WINDOW_SIZE];
-    if ((tmp_P - last_P).norm() > 5.0)
+    Vector3d tmp_P = Ps[WINDOW_SIZE]; // 当前帧位置
+    if ((tmp_P - last_P).norm() > 5.0) // 相邻帧的位置差大 -> 两帧之间的运动过大
     {
         ROS_ERROR("VINS big translation, restart estimator!");
         return true;
@@ -835,7 +840,7 @@ bool Estimator::failureDetection()
     Quaterniond delta_Q(delta_R);
     double delta_angle;
     delta_angle = acos(delta_Q.w()) * 2.0 / M_PI * 180.0;
-    if (delta_angle > 50)
+    if (delta_angle > 50) // 两帧之间的姿态变化过大
     {
         ROS_ERROR("VINS big delta_angle, moving too fast!");
         //return true;
@@ -908,10 +913,10 @@ void Estimator::optimization()
     // 添加视觉重投影残差 
     int f_m_cnt = 0;
     int feature_index = -1;
-    for (auto &it_per_id : f_manager.feature)
+    for (auto &it_per_id : f_manager.feature) // 遍历所有特征点
     {
         // 特征点有效性检查
-        it_per_id.used_num = it_per_id.feature_per_frame.size(); // 该特征被滑窗中多少帧看到
+        it_per_id.used_num = it_per_id.feature_per_frame.size(); // 该特征（地图点）被滑窗中多少帧看到
         if (!(it_per_id.used_num >= 2 && it_per_id.start_frame < WINDOW_SIZE - 2))
             continue;
  
@@ -921,14 +926,15 @@ void Estimator::optimization()
         int imu_i = it_per_id.start_frame, imu_j = imu_i - 1;
         // 特征点在第一次观测到的帧中的归一化坐标
         Vector3d pts_i = it_per_id.feature_per_frame[0].point;
-        if (std::isnan(pts_i[0]) || std::isnan(pts_i[1]) || std::isnan(pts_i[2]) ||
-            std::isinf(pts_i[0]) || std::isinf(pts_i[1]) || std::isinf(pts_i[2]))
-        {
-            std::cout << "check nan/inf -> pts_i[0]: " << pts_i[0] << std::endl;
-            std::cout << "check nan/inf -> pts_i[1]: " << pts_i[1] << std::endl;
-            std::cout << "check nan/inf -> pts_i[2]: " << pts_i[2] << std::endl;
-        }
+        // if (std::isnan(pts_i[0]) || std::isnan(pts_i[1]) || std::isnan(pts_i[2]) ||
+        //     std::isinf(pts_i[0]) || std::isinf(pts_i[1]) || std::isinf(pts_i[2]))
+        // {
+        //     std::cout << "check nan/inf -> pts_i[0]: " << pts_i[0] << std::endl;
+        //     std::cout << "check nan/inf -> pts_i[1]: " << pts_i[1] << std::endl;
+        //     std::cout << "check nan/inf -> pts_i[2]: " << pts_i[2] << std::endl;
+        // }
 
+        // 遍历所有看到这个地图点的帧
         for (auto &it_per_frame : it_per_id.feature_per_frame) 
         {
             imu_j++;
@@ -938,13 +944,13 @@ void Estimator::optimization()
             }
             //取出在另一帧的归一化坐标
             Vector3d pts_j = it_per_frame.point; 
-            if (std::isnan(pts_j[0]) || std::isnan(pts_j[1]) || std::isnan(pts_j[2]) ||
-                std::isinf(pts_j[0]) || std::isinf(pts_j[1]) || std::isinf(pts_j[2]))
-            {
-                std::cout << "check nan/inf -> pts_j[0]: " << pts_j[0] << std::endl;
-                std::cout << "check nan/inf -> pts_j[1]: " << pts_j[1] << std::endl;
-                std::cout << "check nan/inf -> pts_j[2]: " << pts_j[2] << std::endl;
-            }
+            // if (std::isnan(pts_j[0]) || std::isnan(pts_j[1]) || std::isnan(pts_j[2]) ||
+            //     std::isinf(pts_j[0]) || std::isinf(pts_j[1]) || std::isinf(pts_j[2]))
+            // {
+            //     std::cout << "check nan/inf -> pts_j[0]: " << pts_j[0] << std::endl;
+            //     std::cout << "check nan/inf -> pts_j[1]: " << pts_j[1] << std::endl;
+            //     std::cout << "check nan/inf -> pts_j[2]: " << pts_j[2] << std::endl;
+            // }
 
             if (ESTIMATE_TD)
             {
@@ -959,7 +965,7 @@ void Estimator::optimization()
             }
             else
             {
-                ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j); // 里面涉及到计算视觉的Jacobi
+                ProjectionFactor *f = new ProjectionFactor(pts_i, pts_j); // 视觉重投影残差计算 + 计算相对状态的Jacobi
                 problem.AddResidualBlock(f, loss_function, para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index]); // 第一个参数是残差块 第二个参数是鲁棒核函数 其余的是待优化变量
 
                 // depth is obtained from lidar, skip optimizing it
@@ -1033,14 +1039,17 @@ void Estimator::optimization()
     ceres::Solver::Summary summary;
     ceres::Solve(options, &problem, &summary); // ceres优化求解
 
-    double2vector(); // 将double转换为Eigen的同时，更新系统状态和深度
+    double2vector(); // 将double转换为Eigen，同时固定第一帧
 
+    // 边缘化 舒尔补：计算滑窗后形成的先验约束
     if (marginalization_flag == MARGIN_OLD)
     {
-        MarginalizationInfo *marginalization_info = new MarginalizationInfo();
+        // 用来管理边缘化的对象
+        MarginalizationInfo *marginalization_info = new MarginalizationInfo();     
         vector2double();
 
-        if (last_marginalization_info)
+        // 上一次边缘化的结果
+        if (last_marginalization_info) 
         {
             vector<int> drop_set;
             for (int i = 0; i < static_cast<int>(last_marginalization_parameter_blocks.size()); i++)
@@ -1057,18 +1066,18 @@ void Estimator::optimization()
 
             marginalization_info->addResidualBlockInfo(residual_block_info);
         }
-
+        // IMU预计分约束（只有第一个预积分和待边缘化的参数块相连）
         {
             if (pre_integrations[1]->sum_dt < 10.0)
             {
                 IMUFactor* imu_factor = new IMUFactor(pre_integrations[1]);
                 ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(imu_factor, NULL,
                                                                            vector<double *>{para_Pose[0], para_SpeedBias[0], para_Pose[1], para_SpeedBias[1]},
-                                                                           vector<int>{0, 1});
+                                                                           vector<int>{0, 1}); // 第0和第1个参数块是需要被边缘化的
                 marginalization_info->addResidualBlockInfo(residual_block_info);
             }
         }
-
+        // 视觉重投影约束
         {
             int feature_index = -1;
             for (auto &it_per_id : f_manager.feature)
@@ -1099,7 +1108,7 @@ void Estimator::optimization()
                                                                           it_per_id.feature_per_frame[0].uv.y(), it_per_frame.uv.y());
                         ResidualBlockInfo *residual_block_info = new ResidualBlockInfo(f_td, loss_function,
                                                                                         vector<double *>{para_Pose[imu_i], para_Pose[imu_j], para_Ex_Pose[0], para_Feature[feature_index], para_Td[0]},
-                                                                                        vector<int>{0, 3});
+                                                                                        vector<int>{0, 3}); // 这里第0帧和地图点被边缘化
                         marginalization_info->addResidualBlockInfo(residual_block_info);
                     }
                     else
@@ -1115,13 +1124,15 @@ void Estimator::optimization()
         }
 
         TicToc t_pre_margin;
-        marginalization_info->preMarginalize();
-        ROS_DEBUG("pre marginalization %f ms", t_pre_margin.toc());
+        // 预处理：计算各个残差快的残差和Jacobian，同时备份所有相关的内容
+        marginalization_info->preMarginalize(); 
+        ROS_DEBUG("pre marginalization %f ms", t_pre_margin.toc()); 
         
         TicToc t_margin;
+        // 边缘化
         marginalization_info->marginalize();
         ROS_DEBUG("marginalization %f ms", t_margin.toc());
-
+        // 即将滑窗，因此记录新地址对应的老地址
         std::unordered_map<long, double *> addr_shift;
         for (int i = 1; i <= WINDOW_SIZE; i++)
         {
@@ -1134,15 +1145,15 @@ void Estimator::optimization()
         {
             addr_shift[reinterpret_cast<long>(para_Td[0])] = para_Td[0];
         }
-        vector<double *> parameter_blocks = marginalization_info->getParameterBlocks(addr_shift);
+        vector<double *> parameter_blocks = marginalization_info->getParameterBlocks(addr_shift); // 获取留下来参数块的新地址
 
         if (last_marginalization_info)
             delete last_marginalization_info;
-        last_marginalization_info = marginalization_info;
+        last_marginalization_info = marginalization_info; // 本次边缘化的所有信息
         last_marginalization_parameter_blocks = parameter_blocks;
         
     }
-    else
+    else // 边缘化次新帧
     {
         if (last_marginalization_info &&
             std::count(std::begin(last_marginalization_parameter_blocks), std::end(last_marginalization_parameter_blocks), para_Pose[WINDOW_SIZE - 1]))
@@ -1183,7 +1194,7 @@ void Estimator::optimization()
             {
                 if (i == WINDOW_SIZE - 1)
                     continue;
-                else if (i == WINDOW_SIZE)
+                else if (i == WINDOW_SIZE) // 滑窗，最新帧成为次新帧
                 {
                     addr_shift[reinterpret_cast<long>(para_Pose[i])] = para_Pose[i - 1];
                     addr_shift[reinterpret_cast<long>(para_SpeedBias[i])] = para_SpeedBias[i - 1];
@@ -1216,11 +1227,13 @@ void Estimator::slideWindow()
     TicToc t_margin;
     if (marginalization_flag == MARGIN_OLD)
     {
+        // 保存即将被移除的位姿
         double t_0 = Headers[0].stamp.toSec();
         back_R0 = Rs[0];
         back_P0 = Ps[0];
         if (frame_count == WINDOW_SIZE)
         {
+            // 逐次交换
             for (int i = 0; i < WINDOW_SIZE; i++)
             {
                 Rs[i].swap(Rs[i + 1]);
@@ -1237,20 +1250,21 @@ void Estimator::slideWindow()
                 Bas[i].swap(Bas[i + 1]);
                 Bgs[i].swap(Bgs[i + 1]);
             }
+            // 最后一帧被赋为次新帧的值
             Headers[WINDOW_SIZE] = Headers[WINDOW_SIZE - 1];
             Ps[WINDOW_SIZE] = Ps[WINDOW_SIZE - 1];
             Vs[WINDOW_SIZE] = Vs[WINDOW_SIZE - 1];
             Rs[WINDOW_SIZE] = Rs[WINDOW_SIZE - 1];
             Bas[WINDOW_SIZE] = Bas[WINDOW_SIZE - 1];
             Bgs[WINDOW_SIZE] = Bgs[WINDOW_SIZE - 1];
-
+            // 预积分量清除
             delete pre_integrations[WINDOW_SIZE];
             pre_integrations[WINDOW_SIZE] = new IntegrationBase{acc_0, gyr_0, Bas[WINDOW_SIZE], Bgs[WINDOW_SIZE]};
-
+            // buffer对应位置清除
             dt_buf[WINDOW_SIZE].clear();
             linear_acceleration_buf[WINDOW_SIZE].clear();
             angular_velocity_buf[WINDOW_SIZE].clear();
-
+            // 清空all_image_frame最老帧之前的状态
             if (true || solver_flag == INITIAL)
             {
                 map<double, ImageFrame>::iterator it_0;
@@ -1269,13 +1283,14 @@ void Estimator::slideWindow()
                 all_image_frame.erase(t_0);
 
             }
-            slideWindowOld();
+            slideWindowOld(); // 管理f_manager，并进行深度的转化
         }
     }
-    else
+    else // 边缘化次新帧 
     {
         if (frame_count == WINDOW_SIZE)
         {
+            // 将最后两个IMU预积分合并
             for (unsigned int i = 0; i < dt_buf[frame_count].size(); i++)
             {
                 double tmp_dt = dt_buf[frame_count][i];
@@ -1288,17 +1303,17 @@ void Estimator::slideWindow()
                 linear_acceleration_buf[frame_count - 1].push_back(tmp_linear_acceleration);
                 angular_velocity_buf[frame_count - 1].push_back(tmp_angular_velocity);
             }
-
+            // 滑窗交换
             Headers[frame_count - 1] = Headers[frame_count];
             Ps[frame_count - 1] = Ps[frame_count];
             Vs[frame_count - 1] = Vs[frame_count];
             Rs[frame_count - 1] = Rs[frame_count];
             Bas[frame_count - 1] = Bas[frame_count];
             Bgs[frame_count - 1] = Bgs[frame_count];
-
+            // 重置最新预积分量
             delete pre_integrations[WINDOW_SIZE];
             pre_integrations[WINDOW_SIZE] = new IntegrationBase{acc_0, gyr_0, Bas[WINDOW_SIZE], Bgs[WINDOW_SIZE]};
-
+            // clear相关buffer
             dt_buf[WINDOW_SIZE].clear();
             linear_acceleration_buf[WINDOW_SIZE].clear();
             angular_velocity_buf[WINDOW_SIZE].clear();
@@ -1309,12 +1324,14 @@ void Estimator::slideWindow()
 }
 
 // real marginalization is removed in solve_ceres()
+// 对被剔除的次新帧的地图点进行管理
 void Estimator::slideWindowNew()
 {
     sum_of_front++;
     f_manager.removeFront(frame_count);
 }
 // real marginalization is removed in solve_ceres()
+// 由于地图点是绑定在第一个看到他的位姿上的，因此需要对被移除的帧看到的地图点进行解绑，以及每个地图点的首歌观测帧id减1
 void Estimator::slideWindowOld()
 {
     sum_of_back++;
@@ -1324,12 +1341,13 @@ void Estimator::slideWindowOld()
     {
         Matrix3d R0, R1;
         Vector3d P0, P1;
-        R0 = back_R0 * ric[0];
-        R1 = Rs[0] * ric[0];
-        P0 = back_P0 + back_R0 * tic[0];
-        P1 = Ps[0] + Rs[0] * tic[0];
+        // back_R0是被移除的帧的位姿（imu坐标系相对世界坐标系）
+        R0 = back_R0 * ric[0]; // 被移除帧的姿态
+        R1 = Rs[0] * ric[0]; // 当前最老帧的姿态
+        P0 = back_P0 + back_R0 * tic[0]; // 被移除帧的位置
+        P1 = Ps[0] + Rs[0] * tic[0]; // 当前最老帧的位置
         f_manager.removeBackShiftDepth(R0, P0, R1, P1);
     }
     else
-        f_manager.removeBack();
+        f_manager.removeBack(); // 这个还没有初始化成功，因此不进行地图点新的深度计算，直接删除
 }

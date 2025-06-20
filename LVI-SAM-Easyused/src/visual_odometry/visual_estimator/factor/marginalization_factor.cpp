@@ -1,11 +1,12 @@
 #include "marginalization_factor.h"
 
+// 待边缘化的各个残差块计算残差和Jacobian，同时处理核函数的case
 void ResidualBlockInfo::Evaluate()
 {
-    residuals.resize(cost_function->num_residuals());
+    residuals.resize(cost_function->num_residuals()); // 确定残差的维数
 
-    std::vector<int> block_sizes = cost_function->parameter_block_sizes();
-    raw_jacobians = new double *[block_sizes.size()];
+    std::vector<int> block_sizes = cost_function->parameter_block_sizes(); // 确定相关的参数块数目
+    raw_jacobians = new double *[block_sizes.size()]; // 给Jacobian准备数组
     jacobians.resize(block_sizes.size());
 
     for (int i = 0; i < static_cast<int>(block_sizes.size()); i++)
@@ -88,10 +89,10 @@ MarginalizationInfo::~MarginalizationInfo()
 
 void MarginalizationInfo::addResidualBlockInfo(ResidualBlockInfo *residual_block_info)
 {
-    factors.emplace_back(residual_block_info);
+    factors.emplace_back(residual_block_info); // 搜集残差块
 
-    std::vector<double *> &parameter_blocks = residual_block_info->parameter_blocks;
-    std::vector<int> parameter_block_sizes = residual_block_info->cost_function->parameter_block_sizes();
+    std::vector<double *> &parameter_blocks = residual_block_info->parameter_blocks; // 与该约束相关的参数块
+    std::vector<int> parameter_block_sizes = residual_block_info->cost_function->parameter_block_sizes(); // 各个参数块的大小
 
     for (int i = 0; i < static_cast<int>(residual_block_info->parameter_blocks.size()); i++)
     {
@@ -99,7 +100,7 @@ void MarginalizationInfo::addResidualBlockInfo(ResidualBlockInfo *residual_block
         int size = parameter_block_sizes[i];
         parameter_block_size[reinterpret_cast<long>(addr)] = size;
     }
-
+    // 待边缘化的参数块
     for (int i = 0; i < static_cast<int>(residual_block_info->drop_set.size()); i++)
     {
         double *addr = parameter_blocks[residual_block_info->drop_set[i]];
@@ -111,13 +112,14 @@ void MarginalizationInfo::preMarginalize()
 {
     for (auto it : factors)
     {
-        it->Evaluate();
+        it->Evaluate(); // 计算各个残差块的残差和Jacobian
 
-        std::vector<int> block_sizes = it->cost_function->parameter_block_sizes();
+        std::vector<int> block_sizes = it->cost_function->parameter_block_sizes(); // 得到每个参数块的大小
         for (int i = 0; i < static_cast<int>(block_sizes.size()); i++)
         {
-            long addr = reinterpret_cast<long>(it->parameter_blocks[i]);
+            long addr = reinterpret_cast<long>(it->parameter_blocks[i]); // 得到参数块的地址
             int size = block_sizes[i];
+            // 备份各个参数快
             if (parameter_block_data.find(addr) == parameter_block_data.end())
             {
                 double *data = new double[size];
@@ -303,16 +305,17 @@ std::vector<double *> MarginalizationInfo::getParameterBlocks(std::unordered_map
     keep_block_idx.clear();
     keep_block_data.clear();
 
-    for (const auto &it : parameter_block_idx)
+    for (const auto &it : parameter_block_idx) // 遍历边缘化相关的每个参数块
     {
-        if (it.second >= m)
+        if (it.second >= m) // 若留下来，说明后续会对其形成约束
         {
-            keep_block_size.push_back(parameter_block_size[it.first]);
-            keep_block_idx.push_back(parameter_block_idx[it.first]);
-            keep_block_data.push_back(parameter_block_data[it.first]);
-            keep_block_addr.push_back(addr_shift[it.first]);
+            keep_block_size.push_back(parameter_block_size[it.first]); // 留下来参数块的大小
+            keep_block_idx.push_back(parameter_block_idx[it.first]);  // 留下来参数块的索引
+            keep_block_data.push_back(parameter_block_data[it.first]); // 留下来参数块的备份数据
+            keep_block_addr.push_back(addr_shift[it.first]); // 对应的新地址
         }
     }
+    // 留下来的参数块总大小
     sum_block_size = std::accumulate(std::begin(keep_block_size), std::end(keep_block_size), 0);
 
     return keep_block_addr;

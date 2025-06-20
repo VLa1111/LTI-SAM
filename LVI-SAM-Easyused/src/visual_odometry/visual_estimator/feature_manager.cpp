@@ -180,7 +180,7 @@ void FeatureManager::removeFailures()
          it != feature.end(); it = it_next)
     {
         it_next++;
-        if (it->solve_flag == 2)
+        if (it->solve_flag == 2) // 未被成功求解的地图点
             feature.erase(it);
     }
 }
@@ -201,9 +201,9 @@ void FeatureManager::clearDepth(const VectorXd &x)
 
 VectorXd FeatureManager::getDepthVector()
 {
-    VectorXd dep_vec(getFeatureCount());
+    VectorXd dep_vec(getFeatureCount()); // 地图点的数量
     int feature_index = -1;
-    for (auto &it_per_id : feature)
+    for (auto &it_per_id : feature) // feature管理的地图点列表
     {
         // 判断特征点的好坏
         it_per_id.used_num = it_per_id.feature_per_frame.size();
@@ -298,7 +298,7 @@ void FeatureManager::removeBackShiftDepth(Eigen::Matrix3d marg_R, Eigen::Vector3
     {
         it_next++;
 
-        if (it->start_frame != 0)
+        if (it->start_frame != 0) // 不是被移除的帧看到，但因为滑窗有移动，因此该地图点所对应的起始帧id减一
             it->start_frame--;
         else
         {
@@ -313,15 +313,15 @@ void FeatureManager::removeBackShiftDepth(Eigen::Matrix3d marg_R, Eigen::Vector3
                 depth = it->estimated_depth;
 
             // delete current feature in the old local camera frame
+            // 该点不被原来的第一帧看到，因此从中移除
             it->feature_per_frame.erase(it->feature_per_frame.begin());
-
-            if (it->feature_per_frame.size() < 2)
+            
+            if (it->feature_per_frame.size() < 2) // 如果移除后，这个地图点没有至少被两帧看到，就没有存在的价值
             {
-                // delete feature from feature manager
                 feature.erase(it);
                 continue;
             }
-            else
+            else // 如果移除后，这个地图点被至少被两帧看到，则进行管辖权的交接
             {
                 Eigen::Vector3d pts_i = uv_i * depth; // feature in cartisian space in old local camera frame
                 Eigen::Vector3d w_pts_i = marg_R * pts_i + marg_P; // feautre in cartisian space in world frame
@@ -375,17 +375,17 @@ void FeatureManager::removeFront(int frame_count)
     {
         it_next++;
 
-        if (it->start_frame == frame_count)
+        if (it->start_frame == frame_count) // 如果地图点被最后一帧看到，由于滑窗，起始帧减一
         {
             it->start_frame--;
         }
         else
         {
             int j = WINDOW_SIZE - 1 - it->start_frame;
-            if (it->endFrame() < frame_count - 1)
+            if (it->endFrame() < frame_count - 1) // 次新帧看不到这个地图点
                 continue;
-            it->feature_per_frame.erase(it->feature_per_frame.begin() + j);
-            if (it->feature_per_frame.size() == 0)
+            it->feature_per_frame.erase(it->feature_per_frame.begin() + j); // 次新帧能看到这个特征点，则删除这个索引
+            if (it->feature_per_frame.size() == 0) // 没有价值的地图点
                 feature.erase(it);
         }
     }
