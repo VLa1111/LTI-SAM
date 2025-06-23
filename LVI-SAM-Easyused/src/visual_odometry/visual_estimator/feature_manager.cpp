@@ -87,7 +87,7 @@ bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vec
         }
     }
 
-    ROS_WARN("input feature_per_frame: %d", cnt);
+    // ROS_WARN("input feature_per_frame: %d", cnt);
 
     // 2. 追踪次数小于20或者窗口内帧的数目小于2，是关键帧
     if (frame_count < 2 || last_track_num < 20)
