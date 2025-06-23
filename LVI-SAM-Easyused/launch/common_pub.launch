@@ -28,6 +28,6 @@
     <param name="vins_config_file_klt" type="string" value="$(find lvi_sam_klt)/config/M2DGR_camera.yaml" />
     <node pkg="$(arg project_klt)" type="$(arg project_klt)_visual_feature" name="$(arg project_klt)_visual_feature" output="screen" respawn="true" />
     <!--- Record bag -->
-    <arg name="bag_path" default="/media/eason/ZHITAI-SSD/results" />
-    <node pkg="rosbag" type="record" name="record" args="-O $(arg bag_path)/global_traj.bag /lvi_sam_klt/lidar/mapping/odometry" output="screen" respawn="false" />
+    <arg name="bag_path" default="/media/eason/ZHITAI-SSD/AutoEVO/records" />
+    <node pkg="rosbag" type="record" name="record" args="-O $(arg bag_path)/global_traj.bag /lvi_sam/lidar/mapping/odometry" output="screen" respawn="false" />
 </launch>
