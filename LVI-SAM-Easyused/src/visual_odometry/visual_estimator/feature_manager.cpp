@@ -87,7 +87,7 @@ bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vec
         }
     }
 
-    ROS_WARN("input feature_per_frame: %d", cnt);
+    // ROS_WARN("input feature_per_frame: %d", cnt);
 
     // 2. 追踪次数小于20或者窗口内帧的数目小于2，是关键帧
     if (frame_count < 2 || last_track_num < 20)
@@ -119,6 +119,7 @@ bool FeatureManager::addFeatureCheckParallax(int frame_count, const map<int, vec
 bool FeatureManager::FeatureManagerRebuild(int frame_count, const map<int, vector<pair<int, Eigen::Matrix<double, 8, 1>>>> &image, double td)
 {
     int cnt = 0;
+    last_track_num = 0;
     for (auto &id_pts : image)
     {
         // std::cout << id_pts.second[0].second << endl;
@@ -141,6 +142,7 @@ bool FeatureManager::FeatureManagerRebuild(int frame_count, const map<int, vecto
             // this feature in the image has been observed before
             it->feature_per_frame.push_back(f_per_fra);
             cnt++;
+            last_track_num++; // 此帧有多少相同特征点被跟踪
             // sometimes the feature is first observed without depth 
             // (initialize initial feature depth with current image depth is not exactly accurate if camera moves very fast, then lines bebow can be commented out)
             if (f_per_fra.depth > 0 && it->lidar_depth_flag == false)

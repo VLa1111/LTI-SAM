@@ -13,7 +13,7 @@
     <!--- Robot State TF -->
     <include file="$(find lvi_sam)/launch/include/module_robot_state_publisher.launch" />
     <!--- Run Rviz-->
-    <include file="$(find lvi_sam)/launch/include/module_rviz.launch" />
+    <!-- <include file="$(find lvi_sam)/launch/include/module_rviz.launch" /> -->
 
     <node pkg="$(arg project)" type="$(arg project)_visual_feature" name="$(arg project)_visual_feature" output="screen" respawn="true" />
 	<node pkg="$(arg project)" type="$(arg project)_visual_odometry" name="$(arg project)_visual_odometry" output="screen" respawn="true" />
@@ -27,4 +27,7 @@
     <arg name="project_klt" default="lvi_sam_klt" />
     <param name="vins_config_file_klt" type="string" value="$(find lvi_sam_klt)/config/M2DGR_camera.yaml" />
     <node pkg="$(arg project_klt)" type="$(arg project_klt)_visual_feature" name="$(arg project_klt)_visual_feature" output="screen" respawn="true" />
+    <!--- Record bag -->
+    <arg name="bag_path" default="/media/eason/ZHITAI-SSD/AutoEVO/records" />
+    <node pkg="rosbag" type="record" name="record" args="-O $(arg bag_path)/global_traj.bag /lvi_sam/lidar/mapping/odometry" output="screen" respawn="false" />
 </launch>
