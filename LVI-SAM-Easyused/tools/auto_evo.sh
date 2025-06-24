@@ -4,8 +4,8 @@
 # 使用方法: ./run_evaluation.sh
 
 # 默认参数
-ROOT_DIR="/media/eason/ZHITAI-SSD/AutoEVO" # 根目录
-PROJECT_DIR="/home/eason/KLT_ws" # 项目目录
+ROOT_DIR="/home/ubuntu/AutoEVO" # 根目录
+PROJECT_DIR="/home/ubuntu/lti_sam_ws" # 项目目录
 # 数据集和结果目录
 # 注意：请根据实际情况修改以下路径
 # 这些路径是示例，可能需要根据你的系统和项目结构进行调整
@@ -13,7 +13,7 @@ PROJECT_DIR="/home/eason/KLT_ws" # 项目目录
 # 如果你的评估脚本存放在其他位置，请修改 EVAL_DIR 和 PROJECT_DIR
 DATASETS_DIR="$ROOT_DIR/datasets"  # 数据集存放目录
 RESULTS_DIR="$ROOT_DIR/results"    # 结果存放目录
-RUNS_PER_DATASET=3             # 每个数据集运行次数
+RUNS_PER_DATASET=5             # 每个数据集运行次数
 LAUNCH_FILE="common_pub.launch" # ROS启动文件
 
 EVAL_DIR="$PROJECT_DIR/src/lti-sam/LVI-SAM-Easyused/tools"    # Evo评估脚本
@@ -118,8 +118,8 @@ for ((i=0; i<${#ROSBAG_FILES[@]}; i++)); do
         rosbag play "$ROSBAG" > "$RUN_DIR/rosbag.log" 2>&1
         
         # rosbag播放完成后等待10秒
-        echo "Rosbag播放完成，等待5秒..."
-        sleep 5
+        echo "Rosbag播放完成，等待1秒..."
+        sleep 1
         
         # 终止所有算法相关进程
         echo "正在终止算法进程..."
@@ -130,7 +130,7 @@ for ((i=0; i<${#ROSBAG_FILES[@]}; i++)); do
         done
         
         # 等待3秒让进程有机会优雅退出
-        sleep 3
+        sleep 1
         
         # 如果进程仍然存在，强制终止
         for pid in $(pgrep -f "lvi_sam"); do
@@ -177,8 +177,8 @@ for ((i=0; i<${#ROSBAG_FILES[@]}; i++)); do
         # 复制记录文件到结果目录
         cp "$RECORD_FILE" "$RUN_DIR/global_traj.bag"
         cp "$GT_DIR/$BAG_NAME.txt" "$RUN_DIR/$BAG_NAME.txt"
-        cp "$EVAL_DIR/$BAG_NAME.sh" "$RUN_DIR/$BAG_NAME.sh"
-        chmod +x "$RUN_DIR/$BAG_NAME.sh"
+        cp "$EVAL_DIR/eachEVO.sh" "$RUN_DIR/eachEVO.sh"
+        chmod +x "$RUN_DIR/eachEVO.sh"
 
         # 运行评估脚本
         echo "开始评估..."
@@ -188,16 +188,16 @@ for ((i=0; i<${#ROSBAG_FILES[@]}; i++)); do
             continue
         }
 
-        # 检查评估脚本是否存在
-        if [ ! -f "$BAG_NAME.sh" ]; then
-            echo -e "${RED}错误: 评估脚本 '$BAG_NAME.sh' 不存在${NC}"
-            echo "运行 $run 失败" >> "$LOG_FILE"
-            cd - > /dev/null
-            continue
-        fi
+        # # 检查评估脚本是否存在
+        # if [ ! -f "$BAG_NAME.sh" ]; then
+        #     echo -e "${RED}错误: 评估脚本 '$BAG_NAME.sh' 不存在${NC}"
+        #     echo "运行 $run 失败" >> "$LOG_FILE"
+        #     cd - > /dev/null
+        #     continue
+        # fi
 
         # 执行评估脚本
-        ./"$BAG_NAME.sh" > "$EVAL_FILE" 2>&1
+        ./"eachEVO.sh" "$BAG_NAME.txt" > "$EVAL_FILE" 2>&1
         EVAL_EXIT_CODE=$?
 
         # 返回原目录
