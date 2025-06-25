@@ -588,20 +588,21 @@ void FeatureTracker::uniformFeatureDetection(
             if (!priority_region && (rand() % 100) > 30) // 非优先区域有一定概率跳过
                 continue;
 
-            // 提取网格中的最大梯度点
+            // 明确网格区域
             int y_end = std::min(y + grid_size, h);
             int x_end = std::min(x + grid_size, w);
             cv::Rect grid_rect(x, y, x_end - x, y_end - y);
             cv::Mat block_mag = mag(grid_rect);
             cv::Mat block_ang = ang(grid_rect);
-
-            double max_val;
-            cv::Point max_loc;
-            cv::minMaxLoc(block_mag, nullptr, &max_val, nullptr, &max_loc);
+            // 在网格区域内寻找最大梯度
+            double max_val; // 最大梯度值
+            cv::Point max_loc; // 对应的位置（在grid中的相对坐标）
+            cv::minMaxLoc(block_mag, nullptr, &max_val, nullptr, &max_loc); // 使用 OpenCV 的 minMaxLoc 查找 梯度最大值及其位置
 
             if (max_val > grad_thresh)
             {
-                int kp_x = x + max_loc.x;
+                // 将相对坐标转为全局坐标
+                int kp_x = x + max_loc.x; 
                 int kp_y = y + max_loc.y;
 
                 // 检查局部梯度一致性
@@ -669,7 +670,7 @@ void FeatureTracker::readImage_thermal_v2(const cv::Mat &_img, double _cur_time)
         cv::TermCriteria criteria(cv::TermCriteria::COUNT + cv::TermCriteria::EPS, 20, 0.03); // 迭代终止条件
         cv::calcOpticalFlowPyrLK(cur_img, enhanced, cur_pts, forw_pts, status, err, winSize, maxLevel, criteria);
 
-        // 特征点剔除1
+        // 特征点剔除1 - 剔除图像边界外的点
         for (int i = 0; i < int(forw_pts.size()); i++)
             if (status[i] && !inBorder(forw_pts[i]))
                 status[i] = 0;

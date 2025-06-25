@@ -106,7 +106,7 @@ class FeatureManager
     void removeFront(int frame_count);
     void removeOutlier();
     list<FeaturePerId> feature;
-    int last_track_num;
+    int last_track_num; // 统计在滑窗中的特征点有多少个在当前帧中继续被追踪到了
 
   private:
     double compensatedParallax2(const FeaturePerId &it_per_id, int frame_count);

@@ -102,8 +102,8 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
     {
         ROS_DEBUG("processing camera %d", i);
         if (i != 1 || !STEREO_TRACK)
-            trackerData[i].readImage(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time); // readimage是VIO前段核心(接入Sober_v3)
-            // trackerData[i].readImage_thermal_v2(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time);
+            // trackerData[i].readImage(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time); // readimage是VIO前段核心(接入Sober_v3)
+            trackerData[i].readImage_thermal_v2(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time);
         else
         {
             if (EQUALIZE)
@@ -153,6 +153,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
             for (unsigned int j = 0; j < ids.size(); j++)
             {
                 if (trackerData[i].track_cnt[j] > 1)
+                // if (trackerData[i].track_cnt[j] >= 0)
                 {
                     int p_id = ids[j];
                     hash_ids[i].insert(p_id);

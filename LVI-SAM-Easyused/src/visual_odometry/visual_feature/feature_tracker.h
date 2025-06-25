@@ -1303,15 +1303,15 @@ public:
         Eigen::Vector3f p_cross_v = p.cross(tangent_dir).normalized();
 
         // 设置角度限制
-        float cos_max_angle = std::cos(max_search_angle_deg * M_PI / 180.0f);
-        float cos_dir_threshold = std::cos(angle_threshold_deg * M_PI / 180.0f);
+        float cos_max_angle = std::cos(max_search_angle_deg * M_PI / 180.0f); 
+        float cos_dir_threshold = std::cos(angle_threshold_deg * M_PI / 180.0f); // 用于筛选和p的夹角不超过这个的点
 
         // 搜索半径足够覆盖最大球面角度
         float search_radius = 2.0f * std::sin(max_search_angle_deg * M_PI / 180.0f);
         vector<int> candidate_indices;
         vector<float> candidate_dists;
 
-        kdtree->radiusSearch(features_3d_sphere->points[feature_idx], search_radius,
+        kdtree->radiusSearch(features_3d_sphere->points[feature_idx], search_radius, // 在KD-tree中找到距离feature不超过search_radius的邻近点
                             candidate_indices, candidate_dists);
 
         // 收集方向一致、角度接近的点
@@ -1329,7 +1329,7 @@ public:
             float side = p_cross_v.dot(q);
             if (side < 0) continue;
 
-            // 进一步判断：是否接近梯度方向（点在大圆附近）
+            // 进一步判断：沿着梯度方向分布
             Eigen::Vector3f delta = q - p;
             float alignment = delta.normalized().dot(tangent_dir);
             if (alignment < cos_dir_threshold) continue;

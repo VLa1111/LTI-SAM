@@ -1,10 +1,12 @@
 <launch>
+    <arg name="bag_path" default="/media/jackson/T7/datasets/odombeyondvision" />
+
     <arg name="project" default="lvi_sam" />
     
-    <rosparam file="$(find lvi_sam)/config/M2DGR_lidar.yaml" command="load" />
+    <rosparam file="$(find lvi_sam)/config/odombeyond_lidar.yaml" command="load" />
     <!-- <rosparam file="$(find lvi_sam_klt)/config/M2DGR_lidar.yaml" command="load" /> -->
 	<!-- VINS config -->
-    <param name="vins_config_file" type="string" value="$(find lvi_sam)/config/M2DGR_camera.yaml" />
+    <param name="vins_config_file" type="string" value="$(find lvi_sam)/config/odombeyond_camera.yaml" />
     <!-- Image conversion -->
     <!-- <node pkg="image_transport" type="republish" name="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" output="screen" respawn="true" /> -->
     <!-- <node pkg="image_transport" type="republish" name="republish" args="compressed in:=/camera/color/image_raw raw out:=/camera/color/image_raw" output="screen" respawn="true" />
@@ -25,6 +27,8 @@
     <node pkg="$(arg project)" type="image_process.py" name="$(arg project)_trans2mono8" output="screen" respawn="true" />
     <!-- Visual feature klt -->
     <arg name="project_klt" default="lvi_sam_klt" />
-    <param name="vins_config_file_klt" type="string" value="$(find lvi_sam_klt)/config/M2DGR_camera.yaml" />
+    <param name="vins_config_file_klt" type="string" value="$(find lvi_sam_klt)/config/odombeyond_camera.yaml" />
     <node pkg="$(arg project_klt)" type="$(arg project_klt)_visual_feature" name="$(arg project_klt)_visual_feature" output="screen" respawn="true" />
+
+    <node pkg="rosbag" type="record" name="record" args="-O $(arg bag_path)/global_traj.bag /lvi_sam/lidar/mapping/odometry" output="screen" respawn="false" />
 </launch>
