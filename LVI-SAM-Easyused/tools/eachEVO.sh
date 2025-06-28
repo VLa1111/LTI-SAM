@@ -10,4 +10,4 @@ else
 fi
 
 # 执行评估命令，移除可视化参数 (-va)，添加 --plot_mode none
-evo_ape tum $1 lvi_sam_lidar_mapping_odometry.tum -va
+evo_ape tum $1 lvi_sam_lidar_mapping_odometry.tum -va -p

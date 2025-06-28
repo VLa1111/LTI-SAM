@@ -4,21 +4,21 @@
 # 使用方法: ./run_evaluation.sh
 
 # 默认参数
-ROOT_DIR="/home/ubuntu/AutoEVO" # 根目录
-PROJECT_DIR="/home/ubuntu/lti_sam_ws" # 项目目录
+ROOT_DIR="/media/eason/ZHITAI-SSD/AutoEVO" # 根目录
+PROJECT_DIR="/home/eason/KLT_ws" # 项目目录
 # 数据集和结果目录
 # 注意：请根据实际情况修改以下路径
 # 这些路径是示例，可能需要根据你的系统和项目结构进行调整
 # 例如，如果你的数据集存放在其他位置，请修改 DATASETS_DIR 和 RESULTS_DIR
 # 如果你的评估脚本存放在其他位置，请修改 EVAL_DIR 和 PROJECT_DIR
-DATASETS_DIR="$ROOT_DIR/datasets"  # 数据集存放目录
+DATASETS_DIR="/media/eason/ZHITAI-SSD/AutoEVO/datasets"  # 数据集存放目录
 RESULTS_DIR="$ROOT_DIR/results"    # 结果存放目录
 RUNS_PER_DATASET=5             # 每个数据集运行次数
 LAUNCH_FILE="common_pub.launch" # ROS启动文件
 
 EVAL_DIR="$PROJECT_DIR/src/lti-sam/LVI-SAM-Easyused/tools"    # Evo评估脚本
 
-GT_DIR="$ROOT_DIR/GroundTruth" # Ground Truth目录
+GT_DIR="/media/eason/ZHITAI-SSD/AutoEVO/GroundTruth" # Ground Truth目录
 # 颜色输出
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -34,6 +34,26 @@ function show_help {
     echo "  -r 运行次数        每个数据集运行的次数 (默认: $RUNS_PER_DATASET)"
     echo "  -h                 显示此帮助信息"
     exit 1
+}
+
+# 计算平均值
+function calculate_average {
+    local values=("$@")
+    local sum=0
+    local count=0
+    
+    for value in "${values[@]}"; do
+        if [[ "$value" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+            sum=$(echo "$sum + $value" | bc -l)
+            ((count++))
+        fi
+    done
+    
+    if [ $count -gt 0 ]; then
+        echo "scale=4; $sum / $count" | bc -l
+    else
+        echo "0"
+    fi
 }
 
 # 解析命令行参数
@@ -237,9 +257,11 @@ for ((i=0; i<${#ROSBAG_FILES[@]}; i++)); do
     
     # 计算平均RMSE
     echo "-------------------------" >> "$SUMMARY_FILE"
-    echo "平均RMSE: TODO (需要解析评估结果)" >> "$SUMMARY_FILE"
+    average_rmse=$(calculate_average "${rmse_values[@]}")
+    echo "平均RMSE: $average_rmse" >> "$SUMMARY_FILE"
     
     echo -e "${GREEN}数据集 $BAG_NAME 处理完成${NC}"
+    echo -e "${YELLOW}平均RMSE: $average_rmse${NC}"
 done
 
 echo -e "\n${GREEN}=== 所有数据集处理完成 ===${NC}"

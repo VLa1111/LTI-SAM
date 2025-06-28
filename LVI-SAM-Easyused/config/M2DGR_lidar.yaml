@@ -30,7 +30,7 @@ lvi_sam:
   
   ###################### extrinsic between IMU and LiDAR  ###########################
   ###################### T_IMU_LiDAR, LiDAR -> IMU       ###########################
-  extrinsicTranslation: [0.27255, -0.00053,0.17954]    
+  extrinsicTranslation: [0.135, -0.000,0.14]    
   extrinsicRotation: [ 1,  0,  0,
                        0,  1,  0,
                        0,  0,  1]
