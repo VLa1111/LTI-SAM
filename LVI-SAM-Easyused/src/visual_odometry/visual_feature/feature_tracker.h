@@ -1019,7 +1019,7 @@ public:
                     // 沿梯度方向搜索更多点
                     // std::cout << "Searching along gradient direction: angle = " << gradient_ang_rad << " radians" << std::endl;
                     vector<int> secondary_indices = search_along_gradient_direction(
-                        i, kdtree, features_3d_sphere, gradient_ang_rad, 0.1f, 30.0f, depth_cloud_unit_sphere);
+                        i, kdtree, features_3d_sphere, gradient_ang_rad, 30.0f, 30.0f, depth_cloud_unit_sphere);
                     // std::cout << "secondary_indices_size = " << secondary_indices.size() << std::endl;
 
                     // 合并搜索结果
@@ -1326,8 +1326,8 @@ public:
             if (cos_angle < cos_max_angle) continue;
 
             // 方向判断：是否在 geodesic 的“正方向”上
-            float side = p_cross_v.dot(q);
-            if (side < 0) continue;
+            // float side = p_cross_v.dot(q);
+            // if (side < 0) continue;
 
             // 进一步判断：沿着梯度方向分布
             Eigen::Vector3f delta = q - p;
