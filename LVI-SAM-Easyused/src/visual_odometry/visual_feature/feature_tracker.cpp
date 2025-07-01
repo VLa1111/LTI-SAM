@@ -512,6 +512,7 @@ cv::Mat FeatureTracker::_enhance_thermal_image(const cv::Mat &image){
     cv::Mat denoised;
 
     cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE(2.0, cv::Size(8, 8));
+    // cv::Ptr<cv::CLAHE> clahe = cv::createCLAHE(20, cv::Size(8, 8));
     clahe->apply(image, enhanced);
     // cv::fastNlMeansDenoising(enhanced, denoised, 10, 7, 21);
     // return denoised;
@@ -529,6 +530,22 @@ std::tuple<cv::Mat, cv::Mat, cv::Mat> FeatureTracker::_compute_gradient(const cv
     // cv::Sobel(enhanced, grad_x, CV_32F, 1, 0, 3);
     // cv::Sobel(enhanced, grad_y, CV_32F, 0, 1, 3);
     cv::cartToPolar(grad_x, grad_y, mag, ang, true);
+
+    // 可视化 mag (梯度幅值)
+    cv::Mat mag_show;
+    cv::normalize(mag, mag_show, 0, 255, cv::NORM_MINMAX);
+    mag_show.convertTo(mag_show, CV_8U);
+    cv::applyColorMap(mag_show, mag_show, cv::COLORMAP_JET);
+    cv::imshow("Gradient Magnitude", mag_show);
+
+    // 可视化 ang (梯度方向)
+    cv::Mat ang_show;
+    ang.convertTo(ang_show, CV_8U, 255.0/360.0);
+    cv::applyColorMap(ang_show, ang_show, cv::COLORMAP_HSV);
+    cv::imshow("Gradient Angle", ang_show);
+
+    // 添加滑动条以控制刷新率
+    cv::waitKey(1);
 
     return std::make_tuple(mag, ang, enhanced);
 }
@@ -630,9 +647,9 @@ void FeatureTracker::readImage_thermal_v2(const cv::Mat &_img, double _cur_time)
 {
     cv::Mat img;
     cv::Mat mag, ang, enhanced;
-    int grid_size = 5;
+    int grid_size = 3;
     int grad_thresh = 10;
-    cv::Size winSize(20, 20); // 窗口大小
+    cv::Size winSize(10, 10); // 窗口大小
     int maxLevel = 3;
     const float orient_thresh = 20.0f; // 方向差异阈值
     const int min_lifetime = 6;        // 最小生命周期阈值

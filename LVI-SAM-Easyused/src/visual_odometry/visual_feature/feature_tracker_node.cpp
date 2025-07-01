@@ -49,12 +49,14 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         first_image_flag = false;
         first_image_time = cur_img_time;
         last_image_time = cur_img_time;
+        ROS_DEBUG("first image time: %f", first_image_time);
         return;
     }
     // detect unstable camera stream
     if (cur_img_time - last_image_time > 1.0 || cur_img_time < last_image_time)
     {
         ROS_WARN("image discontinue! reset the feature tracker!");
+        ROS_WARN("last image time: %f, current image time: %f", last_image_time, cur_img_time);
         first_image_flag = true; 
         last_image_time = 0;
         pub_count = 1;
@@ -376,7 +378,7 @@ int main(int argc, char **argv)
     ros::init(argc, argv, "vins");
     ros::NodeHandle n;
     ROS_INFO("\033[1;32m----> Visual Feature Tracker Started.\033[0m");
-    ros::console::set_logger_level(ROSCONSOLE_DEFAULT_NAME, ros::console::levels::Warn);
+    ros::console::set_logger_level(ROSCONSOLE_DEFAULT_NAME, ros::console::levels::Info);
     readParameters(n);
 
     // read camera params

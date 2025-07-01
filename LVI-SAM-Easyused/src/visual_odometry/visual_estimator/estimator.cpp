@@ -900,8 +900,8 @@ void Estimator::optimization()
 {
     ceres::Problem problem;
     ceres::LossFunction *loss_function; // loss_function鲁棒核函数，用来删除outlier的
-    //loss_function = new ceres::HuberLoss(1.0);
-    loss_function = new ceres::CauchyLoss(1.0);
+    loss_function = new ceres::HuberLoss(0.5);
+    // loss_function = new ceres::CauchyLoss(1.0);
     // 添加优化变量：滑窗中11帧的位置和姿态
     for (int i = 0; i < WINDOW_SIZE + 1; i++) 
     {
