@@ -119,6 +119,10 @@ getMeasurements()
         // 只能扔掉一些image
         if (!(imu_buf.front()->header.stamp.toSec() < feature_buf.front()->header.stamp.toSec() + estimator.td))
         {
+            ROS_WARN("IMU time: %.6f, IMG time: %.6f, td: %.6f",
+                     imu_buf.front()->header.stamp.toSec(),
+                     feature_buf.front()->header.stamp.toSec(),
+                     estimator.td);
             ROS_WARN("throw img, only should happen at the beginning");
             feature_buf.pop();
             continue;
