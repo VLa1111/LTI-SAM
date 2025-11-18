@@ -53,6 +53,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         return;
     }
     // detect unstable camera stream
+    // 图像的时间差太多KLT跟踪会失败，因为不是描述子匹配 || 时间错乱
     if (cur_img_time - last_image_time > 1.0 || cur_img_time < last_image_time)
     {
         ROS_WARN("image discontinue! reset the feature tracker!");
@@ -67,6 +68,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
     }
     last_image_time = cur_img_time;
     // frequency control
+    // 控制发送给后端的频率
     if (round(1.0 * pub_count / (cur_img_time - first_image_time)) <= FREQ)
     {
         PUB_THIS_FRAME = true;
@@ -99,13 +101,39 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         ptr = cv_bridge::toCvCopy(img_msg, sensor_msgs::image_encodings::MONO8);
 
     cv::Mat show_img = ptr->image;
+    // 用DoG转为边缘图像
+    // cv::Mat blur1, blur2;
+    // cv::GaussianBlur(show_img, blur1, cv::Size(9, 9), 1.0);
+    // cv::GaussianBlur(show_img, blur2, cv::Size(0, 0), 2.0);
+    // cv::Mat dog = blur1 - blur2;
+    // cv::normalize(dog, dog, 0, 255, cv::NORM_MINMAX);
+    // show_img = dog;
+
+    // // DoG 二值化
+    // cv::Mat binary_dog;
+    // cv::threshold(dog, binary_dog, 30, 255, cv::THRESH_BINARY_INV);
+    // cv::morphologyEx(binary_dog, binary_dog, cv::MORPH_OPEN, cv::Mat(), cv::Point(-1, -1), 1);
+    // // DT变换
+    // cv::Mat dt;
+    // cv::distanceTransform(binary_dog, dt, cv::DIST_L2, 3);
+    // cv::normalize(dt, dt, 0, 255, cv::NORM_MINMAX);
+    // dt.convertTo(dt, CV_8U);
+    // show_img = dt;
+    // cv::imshow("DoG img", dog);
+    // cv::imshow("Binary DoG img", binary_dog);
+    // cv::imshow("Distance Transform img", dt);
+    // cv::waitKey(1);
+
     TicToc t_r;
     for (int i = 0; i < NUM_OF_CAM; i++)
     {
         ROS_DEBUG("processing camera %d", i);
         if (i != 1 || !STEREO_TRACK)
             // trackerData[i].readImage(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time); // readimage是VIO前段核心(接入Sober_v3)
-            trackerData[i].readImage_thermal_v2(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time);
+            // trackerData[i].readImage_thermal_v2(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time); // grod + 局部梯度最大
+            // trackerData[i].readImage_thermal_v3(ptr->image.rowRange(ROW * i, ROW * (i + 1)), cur_img_time); // 全局梯度最大
+            // trackerData[i].readImage_thermal_v4(show_img, cur_img_time); // DoG边缘特征提取+KLT
+            trackerData[i].readImage_thermal_v5(show_img, cur_img_time); // 2019 IROS - FAST+KLT
         else
         {
             if (EQUALIZE)
@@ -121,7 +149,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
             trackerData[i].showUndistortion("undistrotion_" + std::to_string(i));
         #endif
     }
-
+    // 给新加的特征点分配ID
     for (unsigned int i = 0;; i++)
     {
         bool completed = false;
@@ -131,7 +159,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         if (!completed)
             break;
     }
-
+    // 喂给后端
    if (PUB_THIS_FRAME)
    {
         pub_count++;
@@ -146,6 +174,9 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
         feature_points->header.frame_id = "vins_body";
 
         vector<set<int>> hash_ids(NUM_OF_CAM);
+        int cnt_eq_1 = 0;
+        int cnt_eq_2 = 0;
+        int cnt_ge_3 = 0;
         for (int i = 0; i < NUM_OF_CAM; i++)
         {
             auto &un_pts = trackerData[i].cur_un_pts;
@@ -154,9 +185,18 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
             auto &pts_velocity = trackerData[i].pts_velocity;
             for (unsigned int j = 0; j < ids.size(); j++)
             {
+                // 只发布跟踪次数大于1的特征点
+                // 因为等于1无法构成重投影约束，也无法三角化
                 if (trackerData[i].track_cnt[j] > 1)
                 // if (trackerData[i].track_cnt[j] >= 0)
                 {
+                    int track_cnt = trackerData[i].track_cnt[j];
+                    if (track_cnt == 1)
+                        cnt_eq_1++;
+                    else if (track_cnt == 2)
+                        cnt_eq_2++;
+                    else if (track_cnt >= 3)
+                        cnt_ge_3++;
                     int p_id = ids[j];
                     hash_ids[i].insert(p_id);
                     geometry_msgs::Point32 p;
@@ -199,7 +239,16 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
             init_pub = 1;
         }
         else
-            pub_feature.publish(feature_points);
+            pub_feature.publish(feature_points); // 将前端的信息pub给后端
+            // std::cout << "Published feature points to backend : " << feature_points->points.size() << std::endl;
+
+        // 可视化跟踪次数
+        std::cout << "Published feature points to backend :"
+          << "track_cnt == 1: " << cnt_eq_1 << "; "
+          << "track_cnt == 2: " << cnt_eq_2 << "; "
+          << "track_cnt >= 3: " << cnt_ge_3 << "; "
+          << "total_num : " << feature_points->points.size() << std::endl;
+
 
         // publish features in image
         // 可视化特征点的深度信息
@@ -246,7 +295,7 @@ void img_callback(const sensor_msgs::ImageConstPtr &img_msg)
 
 void lidar_callback(const sensor_msgs::PointCloud2ConstPtr& laser_msg)
 {
-    ROS_INFO("lidar_callback triggered");
+    // ROS_INFO("lidar_callback triggered");
     static int lidar_count = -1;
     if (++lidar_count % (LIDAR_SKIP+1) != 0)
         return;

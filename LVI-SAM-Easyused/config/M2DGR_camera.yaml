@@ -22,6 +22,7 @@ model_type: PINHOLE
 camera_name: camera
 
 # Mono camera config
+# thermal cam
 image_width: 640
 image_height: 512
 distortion_parameters:
@@ -34,6 +35,19 @@ projection_parameters:
    fy: 435.909430631362
    cx: 324.452753232850
    cy: 255.554320082190
+# RGB cam
+# image_width: 640
+# image_height: 480
+# distortion_parameters:
+#    k1: 0.148000794688248
+#    k2: -0.217835187249065
+#    p1: 0
+#    p2: 0
+# projection_parameters:
+#    fx: 617.971050917033
+#    fy: 616.445131524790
+#    cx: 327.710279392468
+#    cy: 253.976983707814
 #fisheye_mask: "/config/fisheye_mask_720x540.jpg"
 
 #imu parameters       The more accurate parameters you provide, the worse performance
@@ -41,10 +55,6 @@ acc_n: 1.2820343288774358e-01          # accelerometer measurement noise standar
 gyr_n: 2.1309311394972831e-02        # gyroscope measurement noise standard deviation.     #0.05
 acc_w: 1.3677912958097768e-02        # accelerometer bias random work noise standard deviation.  #0.02
 gyr_w: 3.6603917782528627e-04      # gyroscope bias random work noise standard deviation.     #4.0e-5
-# acc_n: 3.7686306102624571e-02         # accelerometer measurement noise standard deviation. #0.2
-# gyr_n: 2.3417543020438883e-03        # gyroscope measurement noise standard deviation.     #0.05
-# acc_w: 1.1416642385952368e-03        # accelerometer bias random work noise standard deviation.  #0.02
-# gyr_w: 1.4428407712885209e-05      # gyroscope bias random work noise standard deviation.     #4.0e-5
 g_norm: 9.805       # gravity magnitude
 
 
@@ -65,14 +75,18 @@ extrinsicTranslation: !!opencv-matrix
    rows: 3
    cols: 1
    dt: d
-   data: [0.57711, 0.17012, 0.83333]
+   # thermal cam
+   data: [0.57711, -0.17012, 0.83333]
+   # RGB cam
+   # data: [0.57711, -0.00012, 0.83333]
 
 
 #feature traker paprameters
-# max_cnt: 150            # max feature number in feature tracking
-max_cnt: 600            # max feature number in feature tracking
+max_cnt: 200            # max feature number in feature tracking
+# max_cnt: 200            # max feature number in feature tracking
 min_dist: 20            # min distance between two features 
 freq: 20                # frequence (Hz) of publish tracking result. At least 10Hz for good estimation. If set 0, the frequence will be same as raw image 
+# freq: 10
 F_threshold: 1.0        # ransac threshold (pixel)
 show_track: 1           # publish tracking image as topic
 equalize: 0             # if image is too dark or light, trun on equalize to find enough features // CLAHE开关

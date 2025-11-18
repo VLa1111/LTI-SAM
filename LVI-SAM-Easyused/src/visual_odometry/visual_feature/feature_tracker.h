@@ -36,6 +36,12 @@ public:
 
     void readImage_thermal_v2(const cv::Mat &_img, double _cur_time);
 
+    void readImage_thermal_v3(const cv::Mat &_img, double _cur_time);
+
+    void readImage_thermal_v4(const cv::Mat &_img, double _cur_time);
+
+    void readImage_thermal_v5(const cv::Mat &_img, double _cur_time);
+
     void setMask();
 
     void addPoints();
@@ -52,9 +58,17 @@ public:
 
     void undistortedPoints();
 
+    void extractGlobalStrongGradients(
+        const cv::Mat &mag,
+        float mag_thresh,
+        int max_features,
+        float min_dist,
+        const cv::Mat &mask,
+        std::vector<cv::Point2f> &out_pts);
+
     cv::Mat _enhance_thermal_image(const cv::Mat &image);
 
-    std::tuple<cv::Mat, cv::Mat, cv::Mat> _compute_gradient(const cv::Mat &image);
+    std::tuple<cv::Mat, cv::Mat, cv::Mat, float> _compute_gradient(const cv::Mat &image);
 
     void uniformFeatureDetection(
         const cv::Mat &mag, const cv::Mat &ang, 

@@ -94,9 +94,9 @@ void readParameters(ros::NodeHandle &n)
     // camera config
     CAM_NAMES.push_back(config_file);
 
-    WINDOW_SIZE = 20;
+    WINDOW_SIZE = 10;
     STEREO_TRACK = false;
-    FOCAL_LENGTH = 460;
+    FOCAL_LENGTH = 460; // 虚拟焦距
     PUB_THIS_FRAME = false;
 
     if (FREQ == 0)

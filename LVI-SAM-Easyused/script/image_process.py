@@ -9,7 +9,7 @@ class ThermalImageProcessor:
     def __init__(self):
         self.bridge = CvBridge()
         self.pub = rospy.Publisher("/thermal_image_mono", Image, queue_size=10)
-        rospy.Subscriber("/thermal_image_old", Image, self.image_callback)
+        rospy.Subscriber("/thermal_image_raw", Image, self.image_callback)
         rospy.loginfo("ThermalImageProcessor 节点已启动，订阅 /thermal_image_raw 并发布 /thermal_image_mono")
 
     def decode_thermal(self, msg):

@@ -8,7 +8,7 @@
         {
             "name": "ROS: Launch",
             "request": "launch",
-            "target": "/home/eason/KLT_ws/src/lti-sam/LVI-SAM-Easyused/launch/vis.launch",
+            "target": "/home/jackson/lti_sam_KLT_edge_ws/src/lti-sam/LVI-SAM-Easyused/launch/common_pub.launch",
             "launch": [
                 "rviz",
                 "gz",

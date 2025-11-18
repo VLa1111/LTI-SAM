@@ -194,6 +194,6 @@ def process_thermal_bag(input_path, output_path):
 
 
 if __name__ == "__main__":
-    input_bag = r"F:\M2DGR\outdoor\street_05_1.bag"
-    output_bag = r"F:\M2DGR\outdoor\street_05_2.bag"
+    input_bag = r"/media/jackson/T7 Shield/ViViD++/indoor/dark_robust/dark_robust.bag"
+    output_bag = r"/media/jackson/T7 Shield/ViViD++/indoor/dark_robust/dark_robust_new.bag"
     process_thermal_bag(input_bag, output_bag)

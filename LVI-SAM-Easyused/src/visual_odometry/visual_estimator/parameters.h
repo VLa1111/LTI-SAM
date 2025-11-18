@@ -52,7 +52,7 @@
 #include <thread>
 #include <mutex>
 
-const int WINDOW_SIZE = 10;
+const int WINDOW_SIZE = 20;
 
 
 const double FOCAL_LENGTH = 460.0;
